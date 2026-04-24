@@ -1,0 +1,17 @@
+/vendor/
+/node_modules/
+/writable/cache/*
+/writable/logs/*
+/writable/session/*
+/writable/uploads/*
+!.gitkeep
+
+.env
+.env.*
+!.env.example
+
+.DS_Store
+Thumbs.db
+
+/frontend/dist/
+/coverage/
