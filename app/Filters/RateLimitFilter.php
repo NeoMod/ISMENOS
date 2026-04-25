@@ -14,7 +14,7 @@ class RateLimitFilter implements FilterInterface
         $limit = (int) ($arguments[1] ?? 60);
         $seconds = (int) ($arguments[2] ?? 60);
         $ip = $request->getIPAddress();
-        $key = sprintf('rate:%s:%s', $bucket, sha1($ip));
+        $key = $this->throttleKey((string) $bucket, (string) $ip);
 
         if (! service('throttler')->check($key, $limit, $seconds)) {
             return service('response')
@@ -34,5 +34,12 @@ class RateLimitFilter implements FilterInterface
     public function after(RequestInterface $request, ResponseInterface $response, $arguments = null)
     {
         return null;
+    }
+
+    protected function throttleKey(string $bucket, string $ip): string
+    {
+        $safeBucket = preg_replace('/[^A-Za-z0-9_.-]/', '_', $bucket) ?: 'default';
+
+        return sprintf('rate_%s_%s', $safeBucket, sha1($ip));
     }
 }
