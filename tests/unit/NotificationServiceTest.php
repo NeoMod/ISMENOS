@@ -288,7 +288,7 @@ final class InMemoryNotificationRuleModel extends NotificationRuleModel
         return $this;
     }
 
-    public function findAll(int $limit = 0, int $offset = 0)
+    public function findAll(?int $limit = null, int $offset = 0)
     {
         $items = array_values($this->filtered());
         $this->filters = [];
