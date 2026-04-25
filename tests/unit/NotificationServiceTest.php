@@ -6,8 +6,6 @@ use App\Models\UserModel;
 use App\Services\NotificationService;
 use App\Services\StatsService;
 use CodeIgniter\Test\CIUnitTestCase;
-use DateTimeImmutable;
-use DateTimeZone;
 
 /**
  * @internal
@@ -178,7 +176,7 @@ final class NotificationServiceTest extends CIUnitTestCase
             $ruleModel,
             $userModel,
             $statsService,
-            new DateTimeImmutable($now, new DateTimeZone('UTC')),
+            new \DateTimeImmutable($now, new \DateTimeZone('UTC')),
             $sendResult,
         );
     }
@@ -231,7 +229,7 @@ final class TestNotificationService extends NotificationService
         private readonly InMemoryNotificationRuleModel $ruleModel,
         private readonly InMemoryUserModel $userModel,
         private readonly FakeStatsService $statsModel,
-        private DateTimeImmutable $now,
+        private \DateTimeImmutable $now,
         private bool $sendResult,
     ) {
         parent::__construct($targetModel, $ruleModel, $userModel, $statsModel);
@@ -239,7 +237,7 @@ final class TestNotificationService extends NotificationService
 
     public function setNow(string $now): void
     {
-        $this->now = new DateTimeImmutable($now, new DateTimeZone('UTC'));
+        $this->now = new \DateTimeImmutable($now, new \DateTimeZone('UTC'));
     }
 
     /**
@@ -250,7 +248,7 @@ final class TestNotificationService extends NotificationService
         return $this->ruleModel->all();
     }
 
-    protected function currentTime(): DateTimeImmutable
+    protected function currentTime(): \DateTimeImmutable
     {
         return $this->now;
     }
