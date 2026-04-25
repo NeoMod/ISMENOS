@@ -83,7 +83,7 @@ final class NotificationServiceTest extends CIUnitTestCase
         $service = $this->makeService(
             rules: [$this->rule(sendTime: '09:00:00', timezone: 'America/New_York')],
             users: [$this->user(timezone: 'Asia/Tokyo')],
-            now: '2026-04-25 00:30:00+00:00',
+            now: '2026-04-25 12:30:00+00:00',
         );
 
         $this->assertSame(0, $service->sendDailySummary(1));
