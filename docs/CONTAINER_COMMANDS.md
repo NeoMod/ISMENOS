@@ -1,0 +1,82 @@
+# Container Test Commands
+
+All commands run through Docker containers. Host PHP, Composer, Node, npm, and database clients are not required.
+
+## Prepare
+
+```sh
+cp .env.example .env
+docker compose -f docker-compose.dev.yml build app
+docker compose -f docker-compose.dev.yml up -d db
+```
+
+## Backend Dependencies
+
+```sh
+docker compose -f docker-compose.dev.yml run --rm --no-deps app composer install --no-interaction --prefer-dist
+```
+
+## Frontend Dependencies
+
+```sh
+docker compose -f docker-compose.dev.yml run --rm --no-deps app npm --prefix frontend install
+```
+
+## PHP Syntax/Lint
+
+```sh
+docker compose -f docker-compose.dev.yml run --rm --no-deps app bash -lc 'find app public tests -name "*.php" -print0 | xargs -0 -n1 php -l'
+```
+
+## CodeIgniter Tests
+
+```sh
+docker compose -f docker-compose.dev.yml run --rm --no-deps app ./vendor/bin/phpunit
+```
+
+## Frontend Typecheck
+
+```sh
+docker compose -f docker-compose.dev.yml run --rm --no-deps app npm --prefix frontend run typecheck
+```
+
+## Frontend Build
+
+```sh
+docker compose -f docker-compose.dev.yml run --rm --no-deps app npm --prefix frontend run build
+```
+
+## Docker Image Build Test
+
+```sh
+docker build \
+  --target app \
+  --build-arg VERSION=alpha-test \
+  --build-arg REVISION=local \
+  --build-arg CREATED="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+  -t ismenos:alpha-test \
+  -f docker/php/Dockerfile .
+```
+
+## Migration Test Against MariaDB
+
+```sh
+docker compose -f docker-compose.dev.yml up -d db
+docker compose -f docker-compose.dev.yml run --rm app php spark migrate --all
+docker compose -f docker-compose.dev.yml run --rm app php spark migrate:status
+```
+
+Migrations are explicit. Compose does not run them automatically.
+
+## Full Alpha Gate
+
+```sh
+docker compose -f docker-compose.dev.yml run --rm --no-deps app composer install --no-interaction --prefer-dist
+docker compose -f docker-compose.dev.yml run --rm --no-deps app npm --prefix frontend install
+docker compose -f docker-compose.dev.yml run --rm --no-deps app bash -lc 'find app public tests -name "*.php" -print0 | xargs -0 -n1 php -l'
+docker compose -f docker-compose.dev.yml run --rm --no-deps app ./vendor/bin/phpunit
+docker compose -f docker-compose.dev.yml run --rm --no-deps app npm --prefix frontend run typecheck
+docker compose -f docker-compose.dev.yml run --rm --no-deps app npm --prefix frontend run build
+docker build --target app -t ismenos:alpha-test -f docker/php/Dockerfile .
+docker compose -f docker-compose.dev.yml run --rm app php spark migrate --all
+```

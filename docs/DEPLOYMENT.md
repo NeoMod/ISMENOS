@@ -8,7 +8,7 @@ Set environment:
 APP_BASE_URL=https://water.example.com
 MARIADB_ROOT_PASSWORD=change-me
 MARIADB_PASSWORD=change-me
-encryption.key=replace-with-random-key
+CI_ENCRYPTION_KEY=replace-with-random-key
 ```
 
 Start:
@@ -24,14 +24,13 @@ Open `APP_BASE_URL`.
 
 ## Services
 
-- `nginx`: serves `/app/` frontend and proxies CodeIgniter requests.
-- `app`: PHP 8.3 FPM CodeIgniter app.
+- `app`: PHP 8.3 Apache CodeIgniter app with document root `/public`.
 - `db`: MariaDB 11.4.
 - `apprise`: notification backend.
 
 ## Reverse Proxy
 
-Put your TLS proxy in front of the Compose Nginx service:
+Put your TLS proxy in front of the Compose app port:
 
 ```nginx
 location / {
@@ -43,6 +42,21 @@ location / {
 ```
 
 Set `APP_BASE_URL` to the public HTTPS URL.
+
+## Dev Container
+
+Use VS Code Dev Containers:
+
+```sh
+cp .env.example .env
+code .
+```
+
+Then run `Dev Containers: Reopen in Container`. See `docs/DEVCONTAINER.md`.
+
+## Container Validation
+
+All alpha validation commands are in `docs/CONTAINER_COMMANDS.md`.
 
 ## Backups
 
@@ -65,6 +79,16 @@ docker compose build
 docker compose run --rm app php spark migrate --all
 docker compose up -d
 ```
+
+## Image Tags
+
+Forgejo Actions publishes container images only on `main` and semver tags.
+
+- `main` publishes `latest` and `sha-<shortsha>`.
+- `v1.2.3` publishes `v1.2.3`, `1.2.3`, and `sha-<shortsha>`.
+- Non-main branches run checks but do not publish.
+
+The Dockerfile includes OCI labels for title, description, license, version, revision, creation time, and source URL.
 
 ## Daily Summary Cron
 

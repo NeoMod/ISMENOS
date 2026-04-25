@@ -1,4 +1,11 @@
-FROM node:22-alpine AS frontend
+# syntax=docker/dockerfile:1.7
+
+ARG PHP_VERSION=8.3
+ARG NODE_VERSION=22
+
+FROM node:${NODE_VERSION}-bookworm-slim AS node-runtime
+
+FROM node:${NODE_VERSION}-bookworm-slim AS frontend
 WORKDIR /build/frontend
 COPY frontend/package*.json ./
 RUN npm install
@@ -10,23 +17,68 @@ WORKDIR /build
 COPY composer.json ./
 RUN composer install --no-dev --prefer-dist --no-interaction --no-progress --ignore-platform-reqs
 
-FROM php:8.3-fpm-alpine AS app
+FROM php:${PHP_VERSION}-apache-bookworm AS base
 
-RUN apk add --no-cache \
+ARG VERSION=dev
+ARG REVISION=unknown
+ARG CREATED=unknown
+ARG SOURCE_URL=""
+
+LABEL org.opencontainers.image.title="ISMENOS" \
+      org.opencontainers.image.description="Self-hosted NFC-first water intake tracker" \
+      org.opencontainers.image.licenses="AGPL-3.0" \
+      org.opencontainers.image.version="${VERSION}" \
+      org.opencontainers.image.revision="${REVISION}" \
+      org.opencontainers.image.created="${CREATED}" \
+      org.opencontainers.image.source="${SOURCE_URL}"
+
+ENV APACHE_DOCUMENT_ROOT=/var/www/html/public \
+    COMPOSER_ALLOW_SUPERUSER=1
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
         bash \
-        curl-dev \
-        icu-dev \
+        curl \
+        git \
+        libcurl4-openssl-dev \
+        libicu-dev \
+        libonig-dev \
+        libsqlite3-dev \
+        libzip-dev \
         mariadb-client \
-        oniguruma-dev \
-    && docker-php-ext-install \
+        unzip \
+        zip \
+    && docker-php-ext-install -j"$(nproc)" \
         curl \
         intl \
         mbstring \
         mysqli \
         opcache \
-        pdo_mysql
+        pdo_mysql \
+        pdo_sqlite \
+        sqlite3 \
+        zip \
+    && a2enmod rewrite headers expires \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=composer:2 /usr/bin/composer /usr/local/bin/composer
+COPY docker/php/000-default.conf /etc/apache2/sites-available/000-default.conf
+COPY docker/php/docker-entrypoint.sh /usr/local/bin/ismenos-entrypoint
+RUN chmod +x /usr/local/bin/ismenos-entrypoint
 
 WORKDIR /var/www/html
+EXPOSE 80
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=5 CMD curl -fsS http://localhost/health || exit 1
+
+FROM base AS dev
+COPY --from=node-runtime /usr/local/bin/node /usr/local/bin/node
+COPY --from=node-runtime /usr/local/bin/npm /usr/local/bin/npm
+COPY --from=node-runtime /usr/local/bin/npx /usr/local/bin/npx
+COPY --from=node-runtime /usr/local/lib/node_modules /usr/local/lib/node_modules
+ENTRYPOINT ["ismenos-entrypoint"]
+CMD ["apache2-foreground"]
+
+FROM base AS app
 
 COPY --from=vendor /build/vendor ./vendor
 COPY --from=frontend /build/frontend/dist ./public/app
@@ -39,10 +91,5 @@ COPY spark composer.json preload.php ./
 RUN mkdir -p writable/cache writable/debugbar writable/logs writable/session writable/uploads \
     && chown -R www-data:www-data writable
 
-USER www-data
-
-CMD ["php-fpm"]
-
-FROM nginx:1.27-alpine AS web
-COPY docker/nginx/default.conf /etc/nginx/conf.d/default.conf
-COPY --from=app /var/www/html/public /var/www/html/public
+ENTRYPOINT ["ismenos-entrypoint"]
+CMD ["apache2-foreground"]

@@ -6,8 +6,5 @@ if [ $# -ne 1 ]; then
   exit 1
 fi
 
-docker compose exec -T db mariadb \
-  -u"${MARIADB_USER:-ismenos}" \
-  -p"${MARIADB_PASSWORD:-change_me}" \
-  "${MARIADB_DATABASE:-ismenos}" \
+docker compose exec -T db sh -c 'mariadb -u"$MARIADB_USER" -p"$MARIADB_PASSWORD" "$MARIADB_DATABASE"' \
   < "$1"

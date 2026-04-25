@@ -4,30 +4,46 @@ services:
       context: .
       dockerfile: docker/php/Dockerfile
       target: app
-    env_file:
-      - env
+      args:
+        VERSION: ${ISMENOS_VERSION:-dev}
+        REVISION: ${ISMENOS_REVISION:-local}
+        CREATED: ${ISMENOS_CREATED:-unknown}
+        SOURCE_URL: ${ISMENOS_SOURCE_URL:-}
+    ports:
+      - "${ISMENOS_HTTP_PORT:-8080}:80"
+    environment:
+      CI_ENVIRONMENT: ${CI_ENVIRONMENT:-production}
+      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:8080}
+      NFC_TOKEN_BYTES: ${NFC_TOKEN_BYTES:-12}
+      NOTIFICATIONS_ENABLED: ${NOTIFICATIONS_ENABLED:-false}
+      APPRISE_API_URL: ${APPRISE_API_URL:-http://apprise:8000}
+      encryption.key: ${CI_ENCRYPTION_KEY:-change-me-in-env}
+      database.default.hostname: db
+      database.default.database: ${MARIADB_DATABASE:-ismenos}
+      database.default.username: ${MARIADB_USER:-ismenos}
+      database.default.password: ${MARIADB_PASSWORD:-change-me}
+      database.default.DBDriver: MySQLi
+      database.default.port: 3306
     volumes:
       - ismenos-writable:/var/www/html/writable
     depends_on:
       db:
         condition: service_healthy
-    restart: unless-stopped
-
-  nginx:
-    build:
-      context: .
-      dockerfile: docker/php/Dockerfile
-      target: web
-    ports:
-      - "${ISMENOS_HTTP_PORT:-8080}:80"
-    depends_on:
-      - app
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
     restart: unless-stopped
 
   db:
     image: mariadb:11.4
-    env_file:
-      - env
+    environment:
+      MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD:-change-me-root}
+      MARIADB_DATABASE: ${MARIADB_DATABASE:-ismenos}
+      MARIADB_USER: ${MARIADB_USER:-ismenos}
+      MARIADB_PASSWORD: ${MARIADB_PASSWORD:-change-me}
     command:
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_unicode_ci
@@ -42,8 +58,6 @@ services:
 
   apprise:
     image: lscr.io/linuxserver/apprise-api:latest
-    env_file:
-      - env
     environment:
       PUID: 1000
       PGID: 1000

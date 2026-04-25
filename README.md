@@ -12,12 +12,12 @@ Self-hosted, Android-friendly, NFC-first water intake tracker.
 
 ## Quick Deploy
 
-1. Copy `env` to `.env` if you want a local private override, or edit `env` directly for a simple single-host install.
+1. Copy `.env.example` to `.env`.
 2. Set strong secrets:
    - `APP_BASE_URL=https://water.example.com`
    - `MARIADB_ROOT_PASSWORD`
    - `MARIADB_PASSWORD`
-   - `encryption.key`
+   - `CI_ENCRYPTION_KEY`
 3. Build and start:
    ```sh
    docker compose build
@@ -28,6 +28,8 @@ Self-hosted, Android-friendly, NFC-first water intake tracker.
 4. Open `APP_BASE_URL`.
 
 The public entrypoint remains `public/index.php`. The PWA is built into `/public/app` in the container and served at `/app/`.
+
+The production stack uses one Apache/PHP app container plus MariaDB and Apprise. Put your existing external reverse proxy in front of the app port.
 
 ## Environment
 
@@ -42,6 +44,7 @@ The public entrypoint remains `public/index.php`. The PWA is built into `/public
 | `NFC_TOKEN_BYTES` | Random bytes used for NFC tokens. Default `12`. |
 | `NOTIFICATIONS_ENABLED` | Enables Apprise sends when `true`. |
 | `APPRISE_API_URL` | Internal Apprise API URL. Default `http://apprise:8000`. |
+| `CI_ENCRYPTION_KEY` | CodeIgniter encryption key. Change before deploy. |
 
 Do not hard-code domains in NFC tags or code. Generate links from `APP_BASE_URL`.
 
@@ -65,6 +68,32 @@ server {
 ```
 
 Set `APP_BASE_URL=https://water.example.com`.
+
+## Dev Container
+
+Use VS Code Dev Containers for local alpha work. Host PHP, Composer, Node, npm, and database clients are not required.
+
+```sh
+cp .env.example .env
+```
+
+Then run `Dev Containers: Reopen in Container`.
+
+See [docs/DEVCONTAINER.md](docs/DEVCONTAINER.md).
+
+## Container Test Commands
+
+See [docs/CONTAINER_COMMANDS.md](docs/CONTAINER_COMMANDS.md) for dependency install, PHP lint, PHPUnit, frontend typecheck/build, image build, and MariaDB migration test commands.
+
+## Forgejo Actions
+
+Workflow lives at `.forgejo/workflows/alpha-ci.yml`.
+
+- Builds production and dev images.
+- Runs backend/frontend checks inside containers.
+- Runs migrations against MariaDB.
+- Publishes image only for `main` and semver tags.
+- Tags `latest` only from `main`.
 
 ## NFC Tags
 
@@ -107,7 +136,7 @@ Restore backup:
 scripts/restore-db.sh backups/ismenos-YYYYmmdd-HHMMSS.sql
 ```
 
-Keep off-host copies of the SQL dumps and your `env`/`.env` secrets.
+Keep off-host copies of the SQL dumps and `.env` secrets.
 
 ## Apprise Notifications
 
