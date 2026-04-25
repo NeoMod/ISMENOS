@@ -48,6 +48,7 @@ Profile fields:
 ```
 
 Dashboard totals are derived from `intake_events`. Undo creates a linked negative event and keeps the original row.
+Undo is idempotent and DB-guarded: repeated or concurrent undo requests return existing linked undo event instead of double-subtracting totals.
 
 `PATCH /api/intake/{id}` updates note metadata only. Volume corrections should be represented by undo plus a new event.
 

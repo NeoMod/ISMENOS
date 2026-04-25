@@ -11,6 +11,7 @@ use DateTimeImmutable;
 use DateTimeZone;
 use InvalidArgumentException;
 use RuntimeException;
+use Throwable;
 
 class IntakeService
 {
@@ -20,6 +21,7 @@ class IntakeService
         private readonly ContainerModel $containers = new ContainerModel(),
         private readonly QuickActionModel $quickActions = new QuickActionModel(),
         private readonly UserModel $users = new UserModel(),
+        private readonly ?object $database = null,
     ) {
     }
 
@@ -99,44 +101,70 @@ class IntakeService
 
     public function undo(int $userId, int $eventId, string $source = 'undo', ?int $nfcTagId = null): array
     {
-        $event = $this->requireEvent($userId, $eventId);
+        $db = $this->database();
+        $db->transBegin();
+        $transactionOpen = true;
 
-        if ((int) ($event['undo_of_event_id'] ?? 0) > 0) {
-            throw new InvalidArgumentException('Cannot undo an undo event.');
-        }
+        try {
+            $event = $this->requireEvent($userId, $eventId);
 
-        if (! empty($event['undone_at'])) {
-            $existingUndo = $this->events
-                ->where('user_id', $userId)
-                ->where('undo_of_event_id', $eventId)
-                ->orderBy('id', 'DESC')
-                ->first();
-
-            if ($existingUndo !== null) {
-                return $this->eventWithRelations((int) $existingUndo['id']);
+            if ((int) ($event['undo_of_event_id'] ?? 0) > 0) {
+                throw new InvalidArgumentException('Cannot undo an undo event.');
             }
+
+            if (! empty($event['undone_at'])) {
+                $existingUndo = $this->findUndoEvent($userId, $eventId);
+                $db->transCommit();
+                $transactionOpen = false;
+
+                return $this->resolveExistingUndo($existingUndo);
+            }
+
+            $now = gmdate('Y-m-d H:i:s');
+            $undoId = $this->events->insert([
+                'user_id'             => $userId,
+                'event_time'          => $now,
+                'volume_ml'           => -1 * (int) $event['volume_ml'],
+                'effective_volume_ml' => -1 * (int) $event['effective_volume_ml'],
+                'drink_type_id'       => $event['drink_type_id'],
+                'hydration_factor'    => $event['hydration_factor'],
+                'source'              => $source,
+                'container_id'        => $event['container_id'],
+                'quick_action_id'     => $event['quick_action_id'],
+                'nfc_tag_id'          => $nfcTagId,
+                'note'                => 'Undo of event #' . $eventId,
+                'undo_of_event_id'    => $eventId,
+                'metadata'            => json_encode(['undo_source' => $source]),
+            ], true);
+
+            if ($undoId === false) {
+                $existingUndo = $this->findUndoEvent($userId, $eventId);
+                if ($existingUndo !== null) {
+                    throw new InvalidArgumentException('Intake event already undone.');
+                }
+
+                throw new RuntimeException('Failed to create undo event.');
+            }
+
+            if (! $this->events->update($eventId, ['undone_at' => $now])) {
+                throw new RuntimeException('Failed to mark intake event as undone.');
+            }
+
+            $db->transCommit();
+            $transactionOpen = false;
+
+            return $this->eventWithRelations((int) $undoId);
+        } catch (Throwable $exception) {
+            if ($transactionOpen) {
+                $db->transRollback();
+            }
+
+            if ($this->isUniqueUndoViolation($exception)) {
+                return $this->resolveExistingUndo($this->findUndoEvent($userId, $eventId));
+            }
+
+            throw $exception;
         }
-
-        $now = gmdate('Y-m-d H:i:s');
-        $undoId = $this->events->insert([
-            'user_id'             => $userId,
-            'event_time'          => $now,
-            'volume_ml'           => -1 * (int) $event['volume_ml'],
-            'effective_volume_ml' => -1 * (int) $event['effective_volume_ml'],
-            'drink_type_id'       => $event['drink_type_id'],
-            'hydration_factor'    => $event['hydration_factor'],
-            'source'              => $source,
-            'container_id'        => $event['container_id'],
-            'quick_action_id'     => $event['quick_action_id'],
-            'nfc_tag_id'          => $nfcTagId,
-            'note'                => 'Undo of event #' . $eventId,
-            'undo_of_event_id'    => $eventId,
-            'metadata'            => json_encode(['undo_source' => $source]),
-        ], true);
-
-        $this->events->update($eventId, ['undone_at' => $now]);
-
-        return $this->eventWithRelations((int) $undoId);
     }
 
     public function undoLast(int $userId, string $source = 'undo', ?int $nfcTagId = null): array
@@ -212,6 +240,24 @@ class IntakeService
         return $event;
     }
 
+    private function findUndoEvent(int $userId, int $eventId): ?array
+    {
+        return $this->events
+            ->where('user_id', $userId)
+            ->where('undo_of_event_id', $eventId)
+            ->orderBy('id', 'DESC')
+            ->first();
+    }
+
+    private function resolveExistingUndo(?array $existingUndo): array
+    {
+        if ($existingUndo === null) {
+            throw new InvalidArgumentException('Intake event already undone.');
+        }
+
+        return $this->eventWithRelations((int) $existingUndo['id']);
+    }
+
     private function resolveDrinkType(int $userId, mixed $drinkTypeId): array
     {
         if (! empty($drinkTypeId)) {
@@ -232,6 +278,24 @@ class IntakeService
         }
 
         return $default;
+    }
+
+    private function database(): object
+    {
+        return $this->database ?? $this->events->db;
+    }
+
+    private function isUniqueUndoViolation(Throwable $exception): bool
+    {
+        $message = strtolower($exception->getMessage());
+
+        foreach (['duplicate', 'unique', '23000', '1062', '2067'] as $needle) {
+            if (str_contains($message, $needle)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function normalizeEventTime(mixed $value, string $timezone): string
