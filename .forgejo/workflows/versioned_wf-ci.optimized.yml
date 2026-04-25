@@ -239,11 +239,11 @@ jobs:
               exit 0
             fi
 
-            # tag = promote-only path. No rebuild. Pull existing public sha image, then push via LAN host.
-            SOURCE_IMAGE="${PUBLIC_IMAGE}:sha-${SHORT_SHA}"
+            # tag = promote-only path. No rebuild. Pull existing sha image via LAN host, then push via LAN host.
+            SOURCE_IMAGE="${PUSH_IMAGE}:sha-${SHORT_SHA}"
             echo "Promoting existing image: ${SOURCE_IMAGE}"
             if ! docker pull "${SOURCE_IMAGE}"; then
-              echo "Missing sha image. Push main first, wait for CI to publish sha tag, then push release tag."
+              echo "Could not pull sha image via REGISTRY_PUSH_HOST. Check tag points to commit already built on main and registry credentials/host are correct."
               exit 1
             fi
 
