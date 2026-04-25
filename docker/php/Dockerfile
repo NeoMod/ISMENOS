@@ -43,20 +43,16 @@ RUN apt-get update \
         libcurl4-openssl-dev \
         libicu-dev \
         libonig-dev \
-        #libsqlite3-dev \
         libzip-dev \
         mariadb-client \
         unzip \
         zip \
     && docker-php-ext-install -j"$(nproc)" \
-        #curl \
         intl \
         mbstring \
         mysqli \
         opcache \
         pdo_mysql \
-        #pdo_sqlite \
-        #sqlite3 \
         zip \
     && a2enmod rewrite headers expires \
     && rm -rf /var/lib/apt/lists/*
@@ -77,6 +73,22 @@ COPY --from=node-runtime /usr/local/bin/npx /usr/local/bin/npx
 COPY --from=node-runtime /usr/local/lib/node_modules /usr/local/lib/node_modules
 ENTRYPOINT ["ismenos-entrypoint"]
 CMD ["apache2-foreground"]
+
+FROM dev AS ci
+
+WORKDIR /var/www/html
+
+COPY app ./app
+COPY public ./public
+COPY system ./system
+COPY writable ./writable
+COPY tests ./tests
+COPY frontend ./frontend
+COPY spark composer.json composer.lock* phpunit.xml* preload.php ./
+
+RUN composer install --prefer-dist --no-interaction --no-progress \
+    && cd frontend \
+    && npm install
 
 FROM base AS app
 
