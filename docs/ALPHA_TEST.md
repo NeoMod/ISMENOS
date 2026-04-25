@@ -107,6 +107,9 @@ Use Docker/Dev Containers only. Do not require host PHP, Composer, Node, npm, or
 - [ ] Workflow builds app image.
 - [ ] Workflow runs backend and frontend checks inside containers.
 - [ ] Workflow migration test passes against MariaDB.
-- [ ] Main branch publishes `latest`.
+- [ ] Main branch publishes `edge`.
+- [ ] Main branch publishes `sha-<shortsha>`.
+- [ ] Stable semver tag publishes `latest`.
+- [ ] Pre-release semver tag does not publish `latest`.
 - [ ] Semver tag publishes tag image.
 - [ ] Non-main branch does not publish image.

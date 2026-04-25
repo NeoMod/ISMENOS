@@ -84,8 +84,10 @@ docker compose up -d
 
 Forgejo Actions publishes container images only on `main` and semver tags.
 
-- `main` publishes `latest` and `sha-<shortsha>`.
-- `v1.2.3` publishes `v1.2.3`, `1.2.3`, and `sha-<shortsha>`.
+- `main` builds, tests, runs migration checks, then publishes `edge` and `sha-<shortsha>`.
+- Semver tags do not rebuild. They promote existing `sha-<shortsha>` image from same commit.
+- `v1.2.3` publishes `v1.2.3`, `1.2.3`, and `latest`.
+- `v1.2.3-alpha` publishes `v1.2.3-alpha` and `1.2.3-alpha`, but not `latest`.
 - Non-main branches run checks but do not publish.
 
 The Dockerfile includes OCI labels for title, description, license, version, revision, creation time, and source URL.
@@ -121,6 +123,17 @@ CI will push `192.0.2.10:3205/example/ismenos:latest`.
 Deployment can pull `git.example.com/example/ismenos:latest`.
 
 This works only when `REGISTRY_PUSH_HOST` and `REGISTRY_PUBLIC_HOST` point at same Forgejo registry backend.
+
+Release tag flow:
+
+- push commit to `main`
+- wait for CI to publish `edge` and `sha-<shortsha>`
+- push semver tag on same commit
+- tag workflow pulls `${PUBLIC_IMAGE}:sha-<shortsha>`, retags locally, then pushes via `${REGISTRY_PUSH_HOST}`
+
+If release tag runs before matching sha image exists, workflow fails with:
+
+`Missing sha image. Push main first, wait for CI to publish sha tag, then push release tag.`
 
 ## Runner And DinD Notes
 

@@ -93,7 +93,9 @@ Workflow lives at `.forgejo/workflows/alpha-ci.yml`.
 - Runs backend/frontend checks inside containers.
 - Runs migrations against MariaDB.
 - Publishes image only for `main` and semver tags.
-- Tags `latest` only from `main`.
+- `main` publishes `edge` and `sha-<shortsha>`.
+- Semver tags promote existing `sha-<shortsha>` image instead of rebuilding it.
+- Stable semver tags publish `latest`; alpha/beta/rc tags do not.
 - Pushes image data through `REGISTRY_PUSH_HOST` and keeps `REGISTRY_PUBLIC_HOST` as canonical pull host.
 
 Required Forgejo Actions variables:
