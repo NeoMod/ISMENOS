@@ -94,6 +94,28 @@ Workflow lives at `.forgejo/workflows/alpha-ci.yml`.
 - Runs migrations against MariaDB.
 - Publishes image only for `main` and semver tags.
 - Tags `latest` only from `main`.
+- Pushes image data through `REGISTRY_PUSH_HOST` and keeps `REGISTRY_PUBLIC_HOST` as canonical pull host.
+
+Required Forgejo Actions variables:
+
+- `CI_DOCKER_HOST`: remote DinD endpoint, for example `tcp://172.23.0.2:2375`
+- `REGISTRY_PUSH_HOST`: LAN registry endpoint used for `docker login` and `docker push`
+- `REGISTRY_PUBLIC_HOST`: public Forgejo registry hostname used by deployment tools, for example Portainer
+- `IMAGE_PATH`: optional full image path after host, for example `example/ismenos`
+- `IMAGE_NAMESPACE`: optional namespace fallback when `IMAGE_PATH` is not set
+
+Required Forgejo Actions secrets:
+
+- `REGISTRY_USERNAME`
+- `REGISTRY_TOKEN`
+
+Image naming rules:
+
+- If `IMAGE_PATH` is set, CI publishes `<host>/<IMAGE_PATH>:<tag>`.
+- Otherwise if `IMAGE_NAMESPACE` is set, CI publishes `<host>/<IMAGE_NAMESPACE>/<repo-name>:<tag>`.
+- Otherwise CI falls back to `<host>/<GITHUB_REPOSITORY>:<tag>`.
+
+`REGISTRY_PUSH_HOST` and `REGISTRY_PUBLIC_HOST` must front the same Forgejo container registry data. CI uploads through LAN host to avoid Cloudflare upload limits. Deployments keep pulling the public-looking name from `REGISTRY_PUBLIC_HOST`.
 
 ## NFC Tags
 

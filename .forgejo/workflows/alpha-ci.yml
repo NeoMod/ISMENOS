@@ -17,11 +17,26 @@ jobs:
   alpha:
     runs-on: docker
     env:
-      DOCKER_HOST: tcp://172.23.0.2:2375
+      DOCKER_HOST: ${{ vars.CI_DOCKER_HOST }}
+      REGISTRY_PUSH_HOST: ${{ vars.REGISTRY_PUSH_HOST }}
+      REGISTRY_PUBLIC_HOST: ${{ vars.REGISTRY_PUBLIC_HOST }}
+      IMAGE_NAMESPACE: ${{ vars.IMAGE_NAMESPACE }}
+      IMAGE_PATH: ${{ vars.IMAGE_PATH }}
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Validate CI registry configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in DOCKER_HOST REGISTRY_PUSH_HOST REGISTRY_PUBLIC_HOST; do
+            if [ -z "${!name:-}" ]; then
+              echo "Missing required Forgejo variable: ${name}"
+              exit 1
+            fi
+          done
 
       - name: Check Docker daemon
         shell: bash
@@ -34,13 +49,31 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          REGISTRY_HOST="192.0.2.10:3205"
-          IMAGE="$(echo "${REGISTRY_HOST}/${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]')"
+          PUSH_HOST="${REGISTRY_PUSH_HOST#https://}"
+          PUSH_HOST="${PUSH_HOST#http://}"
+          PUBLIC_HOST="${REGISTRY_PUBLIC_HOST#https://}"
+          PUBLIC_HOST="${PUBLIC_HOST#http://}"
+          IMAGE_REPOSITORY="${IMAGE_PATH:-}"
+          if [ -z "${IMAGE_REPOSITORY}" ]; then
+            REPOSITORY_NAME="${GITHUB_REPOSITORY#*/}"
+            if [ -n "${IMAGE_NAMESPACE:-}" ]; then
+              IMAGE_REPOSITORY="${IMAGE_NAMESPACE}/${REPOSITORY_NAME}"
+            else
+              IMAGE_REPOSITORY="${GITHUB_REPOSITORY}"
+            fi
+          fi
+          PUSH_IMAGE="$(echo "${PUSH_HOST}/${IMAGE_REPOSITORY}" | tr '[:upper:]' '[:lower:]')"
+          PUBLIC_IMAGE="$(echo "${PUBLIC_HOST}/${IMAGE_REPOSITORY}" | tr '[:upper:]' '[:lower:]')"
+          LOCAL_IMAGE="ismenos-app:ci-${GITHUB_SHA}"
           CREATED="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           REVISION="${GITHUB_SHA}"
           VERSION="${GITHUB_REF_NAME:-ci}"
-          echo "REGISTRY_HOST=${REGISTRY_HOST}" >> "$GITHUB_ENV"
-          echo "IMAGE=${IMAGE}" >> "$GITHUB_ENV"
+          echo "PUSH_REGISTRY_HOST=${PUSH_HOST}" >> "$GITHUB_ENV"
+          echo "PUBLIC_REGISTRY_HOST=${PUBLIC_HOST}" >> "$GITHUB_ENV"
+          echo "IMAGE_REPOSITORY=${IMAGE_REPOSITORY}" >> "$GITHUB_ENV"
+          echo "PUSH_IMAGE=${PUSH_IMAGE}" >> "$GITHUB_ENV"
+          echo "PUBLIC_IMAGE=${PUBLIC_IMAGE}" >> "$GITHUB_ENV"
+          echo "LOCAL_IMAGE=${LOCAL_IMAGE}" >> "$GITHUB_ENV"
           echo "CREATED=${CREATED}" >> "$GITHUB_ENV"
           echo "REVISION=${REVISION}" >> "$GITHUB_ENV"
           echo "VERSION=${VERSION}" >> "$GITHUB_ENV"
@@ -55,7 +88,7 @@ jobs:
             --build-arg REVISION="${REVISION}" \
             --build-arg CREATED="${CREATED}" \
             --build-arg SOURCE_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
-            -t "${IMAGE}:ci-${GITHUB_SHA}" \
+            -t "${LOCAL_IMAGE}" \
             -f docker/php/Dockerfile .
 
       - name: Build CI test image
@@ -164,21 +197,25 @@ jobs:
             exit 0
           fi
 
-          echo "${{ secrets.REGISTRY_TOKEN }}" | docker login "${REGISTRY_HOST}" -u "${{ secrets.REGISTRY_USERNAME }}" --password-stdin
+          echo "${{ secrets.REGISTRY_TOKEN }}" | docker login "${PUSH_REGISTRY_HOST}" -u "${{ secrets.REGISTRY_USERNAME }}" --password-stdin
 
-          TAGS="${IMAGE}:sha-$(echo "${GITHUB_SHA}" | cut -c1-7)"
+          TAGS="sha-$(echo "${GITHUB_SHA}" | cut -c1-7)"
           if [ "${GITHUB_REF}" = "refs/heads/main" ]; then
-            TAGS="${TAGS} ${IMAGE}:latest"
+            TAGS="${TAGS} latest"
           fi
           if [ "${GITHUB_REF_TYPE}" = "tag" ] && echo "${GITHUB_REF_NAME}" | grep -Eq '^v?[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
-            TAGS="${TAGS} ${IMAGE}:${GITHUB_REF_NAME}"
+            TAGS="${TAGS} ${GITHUB_REF_NAME}"
             if echo "${GITHUB_REF_NAME}" | grep -Eq '^v[0-9]'; then
-              TAGS="${TAGS} ${IMAGE}:${GITHUB_REF_NAME#v}"
+              TAGS="${TAGS} ${GITHUB_REF_NAME#v}"
             fi
           fi
           for tag in ${TAGS}; do
-            docker tag "${IMAGE}:ci-${GITHUB_SHA}" "${tag}"
-            docker push "${tag}"
+            PUSH_TAG="${PUSH_IMAGE}:${tag}"
+            PUBLIC_TAG="${PUBLIC_IMAGE}:${tag}"
+            docker tag "${LOCAL_IMAGE}" "${PUSH_TAG}"
+            docker push "${PUSH_TAG}"
+            echo "Published via LAN endpoint: ${PUSH_TAG}"
+            echo "Public pull name: ${PUBLIC_TAG}"
           done
 
       - name: Cleanup

@@ -90,6 +90,46 @@ Forgejo Actions publishes container images only on `main` and semver tags.
 
 The Dockerfile includes OCI labels for title, description, license, version, revision, creation time, and source URL.
 
+## Forgejo CI Registry Config
+
+Set these Forgejo Actions repository variables:
+
+- `CI_DOCKER_HOST`: remote Docker-in-Docker endpoint used by CI, for example `tcp://172.23.0.2:2375`
+- `REGISTRY_PUSH_HOST`: LAN registry endpoint used for `docker login` and `docker push`
+- `REGISTRY_PUBLIC_HOST`: canonical public registry hostname used by deployment tools
+- `IMAGE_PATH`: optional full image path after host, for example `example/ismenos`
+- `IMAGE_NAMESPACE`: optional namespace fallback when `IMAGE_PATH` is not set
+
+Set these Forgejo Actions repository secrets:
+
+- `REGISTRY_USERNAME`
+- `REGISTRY_TOKEN`
+
+Resolution order for image path:
+
+- `IMAGE_PATH`
+- `IMAGE_NAMESPACE/<repo-name>`
+- `GITHUB_REPOSITORY`
+
+Example with current LAN-push/public-pull pattern:
+
+- `REGISTRY_PUSH_HOST=192.0.2.10:3205`
+- `REGISTRY_PUBLIC_HOST=git.example.com`
+- `IMAGE_PATH=example/ismenos`
+
+CI will push `192.0.2.10:3205/example/ismenos:latest`.
+Deployment can pull `git.example.com/example/ismenos:latest`.
+
+This works only when `REGISTRY_PUSH_HOST` and `REGISTRY_PUBLIC_HOST` point at same Forgejo registry backend.
+
+## Runner And DinD Notes
+
+- Keep CI talking to remote DinD through `CI_DOCKER_HOST`. Do not hard-code runner IPs in workflow.
+- Keep Docker push on `REGISTRY_PUSH_HOST`. Do not switch image upload back to Cloudflare-proxied public hostname.
+- If `REGISTRY_PUSH_HOST` is plain HTTP or self-signed inside LAN, runner DinD must trust it or list it as insecure registry.
+- DNS or routing from DinD must reach `REGISTRY_PUSH_HOST` directly over LAN.
+- Portainer and other deploy tools should keep using `REGISTRY_PUBLIC_HOST` as pull hostname.
+
 ## Daily Summary Cron
 
 Run once per evening from the host:
