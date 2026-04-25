@@ -33,6 +33,7 @@ class NfcTagService
     {
         $token = $this->generateToken();
         $payload = $this->normalizePayload($userId, $payload);
+        $this->validateTag($payload);
         $payload['token_hash'] = hash('sha256', $token);
 
         $id = $this->nfcTags->insert($payload, true);
@@ -52,7 +53,9 @@ class NfcTagService
         }
 
         unset($payload['token'], $payload['token_hash'], $payload['short_url']);
-        $this->nfcTags->update($id, $this->normalizePayload($userId, $payload, false));
+        $normalized = $this->normalizePayload($userId, $payload, false);
+        $this->validateTag($this->mergeTag($tag, $normalized));
+        $this->nfcTags->update($id, $normalized);
 
         return $this->publicTag($this->nfcTags->find($id));
     }
@@ -147,10 +150,6 @@ class NfcTagService
             throw new InvalidArgumentException('Invalid NFC scan mode.');
         }
 
-        if (($data['mode'] ?? null) === 'custom_url_redirect' && empty($data['custom_url'])) {
-            throw new InvalidArgumentException('custom_url is required for custom_url_redirect.');
-        }
-
         if (isset($data['volume_ml'])) {
             $data['volume_ml'] = $data['volume_ml'] === null ? null : max(1, (int) $data['volume_ml']);
         }
@@ -165,6 +164,25 @@ class NfcTagService
         $bytes = max(8, (int) (getenv('NFC_TOKEN_BYTES') ?: 12));
 
         return rtrim(strtr(base64_encode(random_bytes($bytes)), '+/', '-_'), '=');
+    }
+
+    private function validateTag(array $tag): void
+    {
+        if (($tag['mode'] ?? null) === 'custom_url_redirect' && ($tag['action_type'] ?? null) !== 'custom_url') {
+            throw new InvalidArgumentException('action_type must be custom_url when mode is custom_url_redirect');
+        }
+
+        if (($tag['action_type'] ?? null) === 'custom_url') {
+            $customUrl = isset($tag['custom_url']) ? trim((string) $tag['custom_url']) : '';
+            if ($customUrl === '' || filter_var($customUrl, FILTER_VALIDATE_URL) === false) {
+                throw new InvalidArgumentException('custom_url is required when action_type is custom_url');
+            }
+        }
+    }
+
+    private function mergeTag(array $existing, array $incoming): array
+    {
+        return array_merge($existing, $incoming);
     }
 
     private function publicTag(array $tag): array
