@@ -3,7 +3,6 @@
 ARG PHP_VERSION=8.3
 ARG NODE_VERSION=22
 
-FROM node:${NODE_VERSION}-bookworm-slim AS node-runtime
 
 FROM node:${NODE_VERSION}-bookworm-slim AS frontend
 WORKDIR /build/frontend
@@ -77,6 +76,10 @@ ENTRYPOINT ["ismenos-entrypoint"]
 CMD ["apache2-foreground"]
 
 FROM dev AS ci
+
+RUN pecl install xdebug \
+    && docker-php-ext-enable xdebug \
+    && echo "xdebug.mode=coverage" > /usr/local/etc/php/conf.d/99-xdebug-coverage.ini
 
 WORKDIR /var/www/html
 
