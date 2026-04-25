@@ -35,8 +35,7 @@ jobs:
         run: |
           set -euo pipefail
           REGISTRY_HOST="192.0.2.10:3205"
-#          REGISTRY_HOST="${REGISTRY_HOST#http://}"
-          IMAGE="$(echo "192.0.2.10:3205/${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]')"
+          IMAGE="$(echo "${REGISTRY_HOST}/${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]')"
           CREATED="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           REVISION="${GITHUB_SHA}"
           VERSION="${GITHUB_REF_NAME:-ci}"
