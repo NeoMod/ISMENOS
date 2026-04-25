@@ -1,0 +1,55 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: docker/php/Dockerfile
+      target: app
+    env_file:
+      - env
+    environment:
+      CI_ENVIRONMENT: development
+    volumes:
+      - ./:/var/www/html
+      - ismenos-dev-writable:/var/www/html/writable
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  nginx:
+    image: nginx:1.27-alpine
+    ports:
+      - "${ISMENOS_HTTP_PORT:-8080}:80"
+    volumes:
+      - ./:/var/www/html:ro
+      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - app
+    restart: unless-stopped
+
+  db:
+    image: mariadb:11.4
+    env_file:
+      - env
+    volumes:
+      - ismenos-dev-db:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  apprise:
+    image: lscr.io/linuxserver/apprise-api:latest
+    env_file:
+      - env
+    environment:
+      PUID: 1000
+      PGID: 1000
+      TZ: ${TZ:-UTC}
+    restart: unless-stopped
+
+volumes:
+  ismenos-dev-db:
+  ismenos-dev-writable:

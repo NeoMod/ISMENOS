@@ -14,13 +14,14 @@
 # ENVIRONMENT
 #--------------------------------------------------------------------
 
-# CI_ENVIRONMENT = production
+CI_ENVIRONMENT=production
 
 #--------------------------------------------------------------------
 # APP
 #--------------------------------------------------------------------
 
-# app.baseURL = ''
+APP_BASE_URL=http://localhost:8080
+# app.baseURL is derived from APP_BASE_URL in app/Config/App.php.
 # If you have trouble with `.`, you could also use `_`.
 # app_baseURL = ''
 # app.forceGlobalSecureRequests = false
@@ -30,17 +31,22 @@
 # DATABASE
 #--------------------------------------------------------------------
 
-# database.default.hostname = localhost
-# database.default.database = ismenos
-# database.default.username = ismenos
-# database.default.password = change_me_root
-# database.default.DBDriver = MySQLi
+database.default.hostname=db
+database.default.database=ismenos
+database.default.username=ismenos
+database.default.password=change_me
+database.default.DBDriver=MySQLi
 # database.default.DBPrefix =
-# database.default.port = 3306
+database.default.port=3306
 
 NFC_TOKEN_BYTES=12
 NOTIFICATIONS_ENABLED=false
 APPRISE_API_URL=http://apprise:8000
+MARIADB_ROOT_PASSWORD=change_me_root
+MARIADB_DATABASE=ismenos
+MARIADB_USER=ismenos
+MARIADB_PASSWORD=change_me
+COOKIE_SECURE=true
 
 # If you use MySQLi as tests, first update the values of Config\Database::$tests.
 # database.tests.hostname = localhost
@@ -57,7 +63,7 @@ APPRISE_API_URL=http://apprise:8000
 # ENCRYPTION
 #--------------------------------------------------------------------
 
-# encryption.key =
+encryption.key=change_me_32_byte_random_hex_or_base64
 
 #--------------------------------------------------------------------
 # SESSION

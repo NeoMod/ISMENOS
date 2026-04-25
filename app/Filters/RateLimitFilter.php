@@ -1,0 +1,38 @@
+<?php
+
+namespace App\Filters;
+
+use CodeIgniter\Filters\FilterInterface;
+use CodeIgniter\HTTP\RequestInterface;
+use CodeIgniter\HTTP\ResponseInterface;
+
+class RateLimitFilter implements FilterInterface
+{
+    public function before(RequestInterface $request, $arguments = null)
+    {
+        $bucket = $arguments[0] ?? 'default';
+        $limit = (int) ($arguments[1] ?? 60);
+        $seconds = (int) ($arguments[2] ?? 60);
+        $ip = $request->getIPAddress();
+        $key = sprintf('rate:%s:%s', $bucket, sha1($ip));
+
+        if (! service('throttler')->check($key, $limit, $seconds)) {
+            return service('response')
+                ->setStatusCode(429)
+                ->setJSON([
+                    'ok'    => false,
+                    'error' => [
+                        'code'    => 'rate_limited',
+                        'message' => 'Too many requests. Try again later.',
+                    ],
+                ]);
+        }
+
+        return null;
+    }
+
+    public function after(RequestInterface $request, ResponseInterface $response, $arguments = null)
+    {
+        return null;
+    }
+}

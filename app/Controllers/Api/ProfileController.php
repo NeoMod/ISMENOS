@@ -1,0 +1,64 @@
+<?php
+
+namespace App\Controllers\Api;
+
+use App\Models\UserModel;
+use DateTimeZone;
+use InvalidArgumentException;
+
+class ProfileController extends BaseApiController
+{
+    public function show()
+    {
+        return $this->handle(function () {
+            return ['profile' => $this->userContext->currentUser()];
+        });
+    }
+
+    public function update()
+    {
+        return $this->handle(function () {
+            $payload = $this->jsonInput();
+            $allowed = [];
+
+            if (isset($payload['display_name'])) {
+                $allowed['display_name'] = trim((string) $payload['display_name']);
+            }
+
+            if (isset($payload['timezone'])) {
+                if (! in_array($payload['timezone'], DateTimeZone::listIdentifiers(), true)) {
+                    throw new InvalidArgumentException('Invalid timezone.');
+                }
+                $allowed['timezone'] = $payload['timezone'];
+            }
+
+            if (isset($payload['daily_target_ml'])) {
+                $target = (int) $payload['daily_target_ml'];
+                if ($target < 250 || $target > 10000) {
+                    throw new InvalidArgumentException('daily_target_ml must be between 250 and 10000.');
+                }
+                $allowed['daily_target_ml'] = $target;
+            }
+
+            if (isset($payload['preferred_unit'])) {
+                if (! in_array($payload['preferred_unit'], ['ml', 'oz'], true)) {
+                    throw new InvalidArgumentException('preferred_unit must be ml or oz.');
+                }
+                $allowed['preferred_unit'] = $payload['preferred_unit'];
+            }
+
+            if (isset($payload['theme'])) {
+                if (! in_array($payload['theme'], ['light', 'dark', 'system'], true)) {
+                    throw new InvalidArgumentException('theme must be light, dark, or system.');
+                }
+                $allowed['theme'] = $payload['theme'];
+            }
+
+            $model = new UserModel();
+            $id = $this->userId();
+            $model->update($id, $allowed);
+
+            return ['profile' => $model->find($id)];
+        });
+    }
+}

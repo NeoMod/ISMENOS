@@ -1,0 +1,17 @@
+{
+  "name": "ISMENOS",
+  "short_name": "ISMENOS",
+  "start_url": "/app/",
+  "scope": "/app/",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#1479f2",
+  "icons": [
+    {
+      "src": "/app/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

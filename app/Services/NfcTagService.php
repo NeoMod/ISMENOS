@@ -1,0 +1,185 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\NfcTagModel;
+use InvalidArgumentException;
+use RuntimeException;
+
+class NfcTagService
+{
+    private const MODES = [
+        'silent_log',
+        'confirmation_page',
+        'dashboard_redirect',
+        'custom_url_redirect',
+    ];
+
+    public function __construct(
+        private readonly NfcTagModel $nfcTags = new NfcTagModel(),
+        private readonly IntakeService $intakeService = new IntakeService(),
+    ) {
+    }
+
+    public function listForUser(int $userId): array
+    {
+        return array_map(
+            [$this, 'publicTag'],
+            $this->nfcTags->where('user_id', $userId)->orderBy('label', 'ASC')->findAll(),
+        );
+    }
+
+    public function create(int $userId, array $payload): array
+    {
+        $token = $this->generateToken();
+        $payload = $this->normalizePayload($userId, $payload);
+        $payload['token_hash'] = hash('sha256', $token);
+
+        $id = $this->nfcTags->insert($payload, true);
+        $tag = $this->nfcTags->find($id);
+        $public = $this->publicTag($tag);
+        $public['token'] = $token;
+        $public['short_url'] = $this->shortUrl($token);
+
+        return $public;
+    }
+
+    public function update(int $userId, int $id, array $payload): array
+    {
+        $tag = $this->nfcTags->where('user_id', $userId)->find($id);
+        if ($tag === null) {
+            throw new RuntimeException('NFC tag not found.');
+        }
+
+        unset($payload['token'], $payload['token_hash'], $payload['short_url']);
+        $this->nfcTags->update($id, $this->normalizePayload($userId, $payload, false));
+
+        return $this->publicTag($this->nfcTags->find($id));
+    }
+
+    public function delete(int $userId, int $id): void
+    {
+        $tag = $this->nfcTags->where('user_id', $userId)->find($id);
+        if ($tag === null) {
+            throw new RuntimeException('NFC tag not found.');
+        }
+
+        $this->nfcTags->delete($id);
+    }
+
+    public function scan(string $token): array
+    {
+        $tag = $this->nfcTags->findByToken($token);
+        if ($tag === null || (int) $tag['is_enabled'] !== 1) {
+            throw new RuntimeException('NFC tag not found or disabled.');
+        }
+
+        $this->nfcTags->update((int) $tag['id'], ['last_scanned_at' => gmdate('Y-m-d H:i:s')]);
+
+        if ($tag['mode'] === 'dashboard_redirect') {
+            return ['mode' => 'dashboard_redirect', 'redirect_url' => $this->baseUrl('/')];
+        }
+
+        if ($tag['mode'] === 'custom_url_redirect' || $tag['action_type'] === 'custom_url') {
+            if (empty($tag['custom_url'])) {
+                throw new InvalidArgumentException('custom_url is required for custom URL redirects.');
+            }
+
+            return ['mode' => 'custom_url_redirect', 'redirect_url' => $tag['custom_url']];
+        }
+
+        if ($tag['action_type'] === 'undo_last') {
+            $event = $this->intakeService->undoLast((int) $tag['user_id'], 'nfc_undo', (int) $tag['id']);
+        } else {
+            $payload = [
+                'quick_action_id' => $tag['quick_action_id'],
+                'volume_ml'       => $tag['volume_ml'],
+                'drink_type_id'   => $tag['drink_type_id'],
+                'container_id'    => $tag['container_id'],
+                'note'            => 'Logged from NFC: ' . $tag['label'],
+            ];
+            $event = $this->intakeService->logIntake((int) $tag['user_id'], $payload, 'nfc', (int) $tag['id']);
+        }
+
+        return [
+            'mode'  => $tag['mode'],
+            'tag'   => $this->publicTag($tag),
+            'event' => $event,
+        ];
+    }
+
+    public function shortUrl(string $token): string
+    {
+        return $this->baseUrl('/s/' . $token);
+    }
+
+    private function normalizePayload(int $userId, array $payload, bool $withDefaults = true): array
+    {
+        $data = [];
+        $allowed = [
+            'label',
+            'action_type',
+            'mode',
+            'quick_action_id',
+            'volume_ml',
+            'drink_type_id',
+            'container_id',
+            'custom_url',
+            'is_enabled',
+        ];
+
+        foreach ($allowed as $field) {
+            if (array_key_exists($field, $payload)) {
+                $data[$field] = $payload[$field] === '' ? null : $payload[$field];
+            }
+        }
+
+        if ($withDefaults) {
+            $data += [
+                'label'       => 'NFC tag',
+                'action_type' => 'log_intake',
+                'mode'        => 'confirmation_page',
+                'is_enabled'  => 1,
+            ];
+        }
+
+        if (isset($data['mode']) && ! in_array($data['mode'], self::MODES, true)) {
+            throw new InvalidArgumentException('Invalid NFC scan mode.');
+        }
+
+        if (($data['mode'] ?? null) === 'custom_url_redirect' && empty($data['custom_url'])) {
+            throw new InvalidArgumentException('custom_url is required for custom_url_redirect.');
+        }
+
+        if (isset($data['volume_ml'])) {
+            $data['volume_ml'] = $data['volume_ml'] === null ? null : max(1, (int) $data['volume_ml']);
+        }
+
+        $data['user_id'] = $userId;
+
+        return $data;
+    }
+
+    private function generateToken(): string
+    {
+        $bytes = max(8, (int) (getenv('NFC_TOKEN_BYTES') ?: 12));
+
+        return rtrim(strtr(base64_encode(random_bytes($bytes)), '+/', '-_'), '=');
+    }
+
+    private function publicTag(array $tag): array
+    {
+        unset($tag['token_hash']);
+        $tag['short_path'] = '/s/{token}';
+        $tag['token_available'] = false;
+
+        return $tag;
+    }
+
+    private function baseUrl(string $path): string
+    {
+        $baseUrl = rtrim((string) (getenv('APP_BASE_URL') ?: config('App')->baseURL), '/');
+
+        return $baseUrl . '/' . ltrim($path, '/');
+    }
+}

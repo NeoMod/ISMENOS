@@ -1,11 +1,151 @@
-# ismenos
+# ISMENOS
+
+Self-hosted, Android-friendly, NFC-first water intake tracker.
+
+## Stack
+
+- CodeIgniter 4, PHP 8.3+, Composer
+- MariaDB
+- Vue 3, TypeScript, Tailwind CSS, ECharts in `frontend/`
+- Docker Compose
+- Apprise notification backend
+
+## Quick Deploy
+
+1. Copy `env` to `.env` if you want a local private override, or edit `env` directly for a simple single-host install.
+2. Set strong secrets:
+   - `APP_BASE_URL=https://water.example.com`
+   - `MARIADB_ROOT_PASSWORD`
+   - `MARIADB_PASSWORD`
+   - `encryption.key`
+3. Build and start:
+   ```sh
+   docker compose build
+   docker compose up -d db
+   docker compose run --rm app php spark migrate --all
+   docker compose up -d
+   ```
+4. Open `APP_BASE_URL`.
+
+The public entrypoint remains `public/index.php`. The PWA is built into `/public/app` in the container and served at `/app/`.
+
+## Environment
+
+| Variable | Purpose |
+| --- | --- |
+| `APP_BASE_URL` | Canonical public URL used for generated links, including NFC links. |
+| `ISMENOS_HTTP_PORT` | Host HTTP port exposed by Compose. Default `8080`. |
+| `MARIADB_DATABASE` | Database name. Default `ismenos`. |
+| `MARIADB_USER` | Database user. Default `ismenos`. |
+| `MARIADB_PASSWORD` | Database password. Change before deploy. |
+| `MARIADB_ROOT_PASSWORD` | MariaDB root password. Change before deploy. |
+| `NFC_TOKEN_BYTES` | Random bytes used for NFC tokens. Default `12`. |
+| `NOTIFICATIONS_ENABLED` | Enables Apprise sends when `true`. |
+| `APPRISE_API_URL` | Internal Apprise API URL. Default `http://apprise:8000`. |
+
+Do not hard-code domains in NFC tags or code. Generate links from `APP_BASE_URL`.
+
+## Reverse Proxy
+
+Example Nginx host proxy:
+
+```nginx
+server {
+    listen 443 ssl http2;
+    server_name water.example.com;
+
+    location / {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+    }
+}
+```
+
+Set `APP_BASE_URL=https://water.example.com`.
+
+## NFC Tags
+
+NFC URLs are always short:
+
+```text
+/s/{token}
+```
+
+The token maps server-side to an NFC action. The database stores only `sha256` token hashes, never raw tokens. Create a tag in the PWA settings screen or with:
+
+```sh
+curl -X POST "$APP_BASE_URL/api/nfc-tags" \
+  -H "Content-Type: application/json" \
+  -d '{"label":"Desk glass","mode":"confirmation_page","volume_ml":250}'
+```
+
+Write the returned `short_url` to the NFC tag. It is shown only at creation.
+
+Supported modes:
+
+- `silent_log`
+- `confirmation_page`
+- `dashboard_redirect`
+- `custom_url_redirect`
+
+Use `action_type=undo_last` for a dedicated undo NFC tag.
+
+## Backups
+
+Create backup:
+
+```sh
+scripts/backup-db.sh
+```
+
+Restore backup:
+
+```sh
+scripts/restore-db.sh backups/ismenos-YYYYmmdd-HHMMSS.sql
+```
+
+Keep off-host copies of the SQL dumps and your `env`/`.env` secrets.
+
+## Apprise Notifications
+
+Enable:
+
+```env
+NOTIFICATIONS_ENABLED=true
+APPRISE_API_URL=http://apprise:8000
+```
+
+Example target URLs stored in `notification_targets.service_url`:
+
+```text
+tgram://BOT_TOKEN/CHAT_ID
+ntfy://ntfy.sh/my-topic
+gotify://gotify.example.com/TOKEN
+mailto://user:pass@mail.example.com?smtp=mail.example.com&to=me@example.com
+```
+
+Daily summary rules live in `notification_rules` and are user-enabled.
+
+Run daily summary from cron or a host scheduler:
+
+```sh
+docker compose exec app php spark ismenos:daily-summary
+```
+
+## Updates
+
+```sh
+git pull
+docker compose build
+docker compose run --rm app php spark migrate --all
+docker compose up -d
+```
+
+Run `scripts/backup-db.sh` before updating.
 
 ## License
 
 This project is licensed under the GNU Affero General Public License v3.0 (AGPL-3.0).
-
-You are free to use, modify, and self-host this software.
-
-If you deploy a modified version publicly, you must also make the source code available.
-
-Commercial licensing options may be available in the future.

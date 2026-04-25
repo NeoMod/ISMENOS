@@ -6,3 +6,44 @@ use CodeIgniter\Router\RouteCollection;
  * @var RouteCollection $routes
  */
 $routes->get('/', 'Home::index');
+$routes->get('/health', 'Health::index');
+$routes->get('/s/(:segment)', 'NfcController::scan/$1', ['filter' => 'rateLimit:nfc-scan,30,60']);
+
+$routes->group('api', static function ($routes) {
+    $writeFilter = ['filter' => 'rateLimit:api-write,120,60'];
+
+    $routes->get('me', 'Api\ProfileController::show');
+    $routes->patch('me', 'Api\ProfileController::update', $writeFilter);
+    $routes->get('today', 'Api\TodayController::index');
+    $routes->get('history', 'Api\HistoryController::index');
+    $routes->get('stats/weekly', 'Api\StatsController::weekly');
+    $routes->get('stats/monthly', 'Api\StatsController::monthly');
+
+    $routes->post('intake', 'Api\IntakeController::create', $writeFilter);
+    $routes->patch('intake/(:num)', 'Api\IntakeController::update/$1', $writeFilter);
+    $routes->post('intake/(:num)/undo', 'Api\IntakeController::undo/$1', $writeFilter);
+    $routes->delete('intake/(:num)', 'Api\IntakeController::delete/$1', $writeFilter);
+
+    $routes->get('quick-actions', 'Api\QuickActionsController::index');
+    $routes->post('quick-actions', 'Api\QuickActionsController::create', $writeFilter);
+    $routes->patch('quick-actions/(:num)', 'Api\QuickActionsController::update/$1', $writeFilter);
+    $routes->delete('quick-actions/(:num)', 'Api\QuickActionsController::delete/$1', $writeFilter);
+
+    $routes->get('nfc-tags', 'Api\NfcTagsController::index');
+    $routes->post('nfc-tags', 'Api\NfcTagsController::create', $writeFilter);
+    $routes->patch('nfc-tags/(:num)', 'Api\NfcTagsController::update/$1', $writeFilter);
+    $routes->delete('nfc-tags/(:num)', 'Api\NfcTagsController::delete/$1', $writeFilter);
+
+    $routes->get('containers', 'Api\ContainersController::index');
+    $routes->post('containers', 'Api\ContainersController::create', $writeFilter);
+    $routes->patch('containers/(:num)', 'Api\ContainersController::update/$1', $writeFilter);
+    $routes->delete('containers/(:num)', 'Api\ContainersController::delete/$1', $writeFilter);
+
+    $routes->get('drink-types', 'Api\DrinkTypesController::index');
+    $routes->post('drink-types', 'Api\DrinkTypesController::create', $writeFilter);
+    $routes->patch('drink-types/(:num)', 'Api\DrinkTypesController::update/$1', $writeFilter);
+    $routes->delete('drink-types/(:num)', 'Api\DrinkTypesController::delete/$1', $writeFilter);
+
+    $routes->get('export.csv', 'Api\ExportController::csv');
+    $routes->get('export.json', 'Api\ExportController::json');
+});

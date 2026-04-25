@@ -1,0 +1,115 @@
+# ISMENOS API
+
+All API responses use JSON. Normal API responses use:
+
+```json
+{ "ok": true, "data": {} }
+```
+
+Errors use:
+
+```json
+{ "ok": false, "error": { "code": "validation_error", "message": "..." } }
+```
+
+## Profile
+
+- `GET /api/me`
+- `PATCH /api/me`
+
+Profile fields:
+
+- `display_name`
+- `timezone`
+- `daily_target_ml`
+- `preferred_unit`: `ml` or `oz`
+- `theme`: `light`, `dark`, or `system`
+
+## Intake
+
+- `GET /api/today`
+- `GET /api/history?start=YYYY-MM-DD&end=YYYY-MM-DD`
+- `POST /api/intake`
+- `PATCH /api/intake/{id}`
+- `POST /api/intake/{id}/undo`
+- `DELETE /api/intake/{id}`
+
+`POST /api/intake` accepts:
+
+```json
+{
+  "timestamp": "2026-04-25T08:30:00",
+  "volume_ml": 250,
+  "drink_type_id": 1,
+  "container_id": null,
+  "quick_action_id": null,
+  "note": "Morning glass"
+}
+```
+
+Dashboard totals are derived from `intake_events`. Undo creates a linked negative event and keeps the original row.
+
+`PATCH /api/intake/{id}` updates note metadata only. Volume corrections should be represented by undo plus a new event.
+
+## Stats
+
+- `GET /api/stats/weekly`
+- `GET /api/stats/monthly?month=YYYY-MM`
+
+## Resources
+
+- `GET /api/quick-actions`
+- `POST /api/quick-actions`
+- `PATCH /api/quick-actions/{id}`
+- `DELETE /api/quick-actions/{id}`
+- `GET /api/containers`
+- `POST /api/containers`
+- `PATCH /api/containers/{id}`
+- `DELETE /api/containers/{id}`
+- `GET /api/drink-types`
+- `POST /api/drink-types`
+- `PATCH /api/drink-types/{id}`
+- `DELETE /api/drink-types/{id}`
+
+Containers cannot be used for intake until `capacity_ml` is set and `is_enabled=1`.
+
+## NFC
+
+- `GET /api/nfc-tags`
+- `POST /api/nfc-tags`
+- `PATCH /api/nfc-tags/{id}`
+- `DELETE /api/nfc-tags/{id}`
+- `GET /s/{token}`
+
+Create NFC tag:
+
+```json
+{
+  "label": "Desk glass",
+  "mode": "confirmation_page",
+  "action_type": "log_intake",
+  "quick_action_id": 2
+}
+```
+
+The create response includes raw `token` and `short_url` once. Later list responses omit token material.
+
+Modes:
+
+- `silent_log`
+- `confirmation_page`
+- `dashboard_redirect`
+- `custom_url_redirect`
+
+Actions:
+
+- `log_intake`
+- `undo_last`
+- `custom_url`
+
+## Export
+
+- `GET /api/export.csv`
+- `GET /api/export.json`
+
+CSV includes event rows with timestamp, volume, effective volume, drink type, hydration factor, source, container, quick action, NFC tag id, undo link, and note.
