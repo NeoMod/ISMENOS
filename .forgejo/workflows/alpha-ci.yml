@@ -164,7 +164,9 @@ jobs:
             echo "Skipping image publish for non-semver tag ${GITHUB_REF_NAME}"
             exit 0
           fi
-          echo "${{ secrets.GITHUB_TOKEN }}" | docker login "${REGISTRY_HOST}" -u "${GITHUB_ACTOR}" --password-stdin
+
+          echo "${{ secrets.REGISTRY_TOKEN }}" | docker login "${REGISTRY_HOST}" -u "${{ secrets.REGISTRY_USERNAME }}" --password-stdin
+
           TAGS="${IMAGE}:sha-$(echo "${GITHUB_SHA}" | cut -c1-7)"
           if [ "${GITHUB_REF}" = "refs/heads/main" ]; then
             TAGS="${TAGS} ${IMAGE}:latest"
