@@ -43,20 +43,20 @@ RUN apt-get update \
         libcurl4-openssl-dev \
         libicu-dev \
         libonig-dev \
-        libsqlite3-dev \
+        #libsqlite3-dev \
         libzip-dev \
         mariadb-client \
         unzip \
         zip \
     && docker-php-ext-install -j"$(nproc)" \
-        curl \
+        #curl \
         intl \
         mbstring \
         mysqli \
         opcache \
         pdo_mysql \
-        pdo_sqlite \
-        sqlite3 \
+        #pdo_sqlite \
+        #sqlite3 \
         zip \
     && a2enmod rewrite headers expires \
     && rm -rf /var/lib/apt/lists/*
