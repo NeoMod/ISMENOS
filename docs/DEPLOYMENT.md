@@ -132,10 +132,18 @@ This works only when `REGISTRY_PUSH_HOST` and `REGISTRY_PUBLIC_HOST` point at sa
 
 ## Daily Summary Cron
 
-Run once per evening from the host:
+Run every 5 or 15 minutes from host scheduler. Command is safe to run frequently: each enabled `daily_summary` rule sends only after its local `send_time`, and only once per local date.
+
+Timezone fallback order for each rule:
+
+- `notification_rules.timezone`
+- user profile timezone
+- app timezone from `Config\App`
+
+Example every 15 minutes:
 
 ```cron
-0 21 * * * cd /opt/ismenos && docker compose exec -T app php spark ismenos:daily-summary
+*/15 * * * * cd /opt/ismenos && docker compose exec -T app php spark ismenos:daily-summary
 ```
 
 ## Security Notes

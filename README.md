@@ -180,7 +180,15 @@ mailto://user:pass@mail.example.com?smtp=mail.example.com&to=me@example.com
 
 Daily summary rules live in `notification_rules` and are user-enabled.
 
-Run daily summary from cron or a host scheduler:
+Run daily summary from cron or a host scheduler every 5 or 15 minutes. Scheduling is rule-based and duplicate-safe, so repeated runs after `send_time` on same local day will not send another summary.
+
+Timezone fallback order for schedule decisions:
+
+- `notification_rules.timezone`
+- user profile timezone
+- app timezone from `Config\App`
+
+Run command:
 
 ```sh
 docker compose exec app php spark ismenos:daily-summary
