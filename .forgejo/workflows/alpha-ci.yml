@@ -23,6 +23,13 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Check Docker daemon
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker version
+          docker info
+
       - name: Image metadata
         shell: bash
         run: |
@@ -52,53 +59,57 @@ jobs:
             -t "${IMAGE}:ci-${GITHUB_SHA}" \
             -f docker/php/Dockerfile .
 
-      - name: Build dev test image
+      - name: Build CI test image
         shell: bash
         run: |
           set -euo pipefail
-          docker build --target dev -t ismenos-dev:ci -f docker/php/Dockerfile .
+          docker build \
+            --target ci \
+            -t ismenos-ci:${GITHUB_SHA} \
+            -f docker/php/Dockerfile .
 
-      - name: Install backend dependencies inside container
+      - name: Verify backend dependencies inside CI image
         shell: bash
         run: |
           set -euo pipefail
-          docker run --rm -v "$PWD:/workspace" -w /workspace ismenos-dev:ci \
-            composer install --no-interaction --prefer-dist
+          docker run --rm -w /var/www/html ismenos-ci:${GITHUB_SHA} composer validate --no-check-publish
+          docker run --rm -w /var/www/html ismenos-ci:${GITHUB_SHA} php spark --version
 
-      - name: Install frontend dependencies inside container
+      - name: Verify frontend dependencies inside CI image
         shell: bash
         run: |
           set -euo pipefail
-          docker run --rm -v "$PWD:/workspace" -w /workspace ismenos-dev:ci \
-            npm --prefix frontend install
+          docker run --rm -w /var/www/html/frontend ismenos-ci:${GITHUB_SHA} npm --version
+          docker run --rm -w /var/www/html/frontend ismenos-ci:${GITHUB_SHA} test -d node_modules
 
       - name: PHP syntax lint
         shell: bash
         run: |
           set -euo pipefail
-          docker run --rm -v "$PWD:/workspace" -w /workspace ismenos-dev:ci \
+          docker run --rm -w /var/www/html ismenos-ci:${GITHUB_SHA} \
             bash -lc 'find app public tests -name "*.php" -print0 | xargs -0 -n1 php -l'
 
       - name: CodeIgniter tests
         shell: bash
         run: |
           set -euo pipefail
-          docker run --rm -v "$PWD:/workspace" -w /workspace -e CI_ENVIRONMENT=testing ismenos-dev:ci \
+          docker run --rm \
+            -w /var/www/html \
+            -e CI_ENVIRONMENT=testing \
+            ismenos-ci:${GITHUB_SHA} \
             ./vendor/bin/phpunit
 
       - name: Frontend typecheck
         shell: bash
         run: |
           set -euo pipefail
-          docker run --rm -v "$PWD:/workspace" -w /workspace ismenos-dev:ci \
-            npm --prefix frontend run typecheck
+          docker run --rm -w /var/www/html/frontend ismenos-ci:${GITHUB_SHA} npm run typecheck
 
       - name: Frontend build
         shell: bash
         run: |
           set -euo pipefail
-          docker run --rm -v "$PWD:/workspace" -w /workspace ismenos-dev:ci \
-            npm --prefix frontend run build
+          docker run --rm -w /var/www/html/frontend ismenos-ci:${GITHUB_SHA} npm run build
 
       - name: Start MariaDB for migration test
         shell: bash
@@ -131,8 +142,7 @@ jobs:
           set -euo pipefail
           docker run --rm \
             --network ismenos-ci \
-            -v "$PWD:/workspace" \
-            -w /workspace \
+            -w /var/www/html \
             -e CI_ENVIRONMENT=development \
             -e APP_BASE_URL=http://localhost \
             -e 'database.default.hostname=ismenos-ci-db' \
@@ -142,7 +152,7 @@ jobs:
             -e 'database.default.DBDriver=MySQLi' \
             -e 'database.default.port=3306' \
             -e 'encryption.key=ci-not-a-runtime-secret' \
-            ismenos-dev:ci \
+            ismenos-ci:${GITHUB_SHA} \
             php spark migrate --all
 
       - name: Publish image
