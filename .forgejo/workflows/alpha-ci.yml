@@ -16,6 +16,8 @@ permissions:
 jobs:
   alpha:
     runs-on: docker
+    env:
+      DOCKER_HOST: tcp://172.23.0.2:2375
 
     steps:
       - name: Checkout
