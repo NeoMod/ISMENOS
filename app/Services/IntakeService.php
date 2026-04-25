@@ -86,17 +86,7 @@ class IntakeService
 
     public function updateNote(int $userId, int $eventId, array $payload): array
     {
-        $event = $this->requireEvent($userId, $eventId);
-
-        if ((int) ($event['undo_of_event_id'] ?? 0) > 0) {
-            throw new InvalidArgumentException('Undo events cannot be patched.');
-        }
-
-        $this->events->update($eventId, [
-            'note' => array_key_exists('note', $payload) ? $payload['note'] : $event['note'],
-        ]);
-
-        return $this->eventWithRelations($eventId);
+        throw new InvalidArgumentException('Intake events are immutable. Undo event and create new one instead.');
     }
 
     public function undo(int $userId, int $eventId, string $source = 'undo', ?int $nfcTagId = null): array

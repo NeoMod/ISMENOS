@@ -30,7 +30,6 @@ Profile fields:
 - `GET /api/today`
 - `GET /api/history?start=YYYY-MM-DD&end=YYYY-MM-DD`
 - `POST /api/intake`
-- `PATCH /api/intake/{id}`
 - `POST /api/intake/{id}/undo`
 - `DELETE /api/intake/{id}`
 
@@ -49,8 +48,9 @@ Profile fields:
 
 Dashboard totals are derived from `intake_events`. Undo creates a linked negative event and keeps the original row.
 Undo is idempotent and DB-guarded: repeated or concurrent undo requests return existing linked undo event instead of double-subtracting totals.
+Intake events are append-only. Wrong event: undo it, then create correct event. Historical rows are not patched in place.
 
-`PATCH /api/intake/{id}` updates note metadata only. Volume corrections should be represented by undo plus a new event.
+Legacy `PATCH /api/intake/{id}` remains reserved for backward compatibility and returns `410 Gone` with an immutable-event message.
 
 ## Stats
 

@@ -27,6 +27,21 @@ final class IntakeServiceTest extends CIUnitTestCase
         $this->assertNotNull($service->findStoredEvent(10)['undone_at']);
     }
 
+    public function testUpdateNoteThrowsImmutableErrorAndDoesNotMutateEvent(): void
+    {
+        $service = $this->makeService([$this->event(['note' => 'Original note'])]);
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('Intake events are immutable. Undo event and create new one instead.');
+
+        try {
+            $service->updateNote(1, 10, ['note' => 'Changed note']);
+        } finally {
+            $this->assertSame('Original note', $service->findStoredEvent(10)['note']);
+            $this->assertCount(1, $service->eventsState());
+        }
+    }
+
     public function testSecondUndoAttemptReturnsExistingUndoWithoutDuplicate(): void
     {
         $service = $this->makeService([$this->event()]);

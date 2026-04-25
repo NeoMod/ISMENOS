@@ -17,11 +17,7 @@ class IntakeController extends BaseApiController
 
     public function update(int $id)
     {
-        return $this->handle(function () use ($id) {
-            $event = (new IntakeService())->updateNote($this->userId(), $id, $this->jsonInput());
-
-            return ['event' => $event];
-        });
+        return $this->error('gone', 'Intake events are immutable. Undo event and create new one instead.', 410);
     }
 
     public function undo(int $id)

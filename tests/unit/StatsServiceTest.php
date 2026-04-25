@@ -1,0 +1,106 @@
+<?php
+
+use App\Models\DailyGoalModel;
+use App\Models\UserModel;
+use App\Services\IntakeService;
+use App\Services\StatsService;
+use CodeIgniter\Test\CIUnitTestCase;
+
+/**
+ * @internal
+ */
+final class StatsServiceTest extends CIUnitTestCase
+{
+    public function testRangeSummaryDerivesTotalsFromImmutableEventLogAfterUndo(): void
+    {
+        $service = new StatsService(
+            new FakeIntakeServiceForStats([
+                [
+                    'id' => 10,
+                    'user_id' => 1,
+                    'event_time' => '2026-04-26 08:00:00',
+                    'volume_ml' => 250,
+                    'effective_volume_ml' => 250,
+                    'undone_at' => '2026-04-26 08:05:00',
+                ],
+                [
+                    'id' => 11,
+                    'user_id' => 1,
+                    'event_time' => '2026-04-26 08:05:00',
+                    'volume_ml' => -250,
+                    'effective_volume_ml' => -250,
+                    'undo_of_event_id' => 10,
+                    'undone_at' => null,
+                ],
+            ]),
+            new NullDailyGoalModel(),
+            new InMemoryStatsUserModel(),
+        );
+
+        $summary = $service->rangeSummary(1, '2026-04-26', '2026-04-26');
+
+        $this->assertSame(0, $summary['totals']['volume_ml']);
+        $this->assertSame(0, $summary['totals']['effective_volume_ml']);
+        $this->assertSame(0, $summary['days'][0]['event_count']);
+        $this->assertCount(2, $summary['events']);
+    }
+}
+
+final class FakeIntakeServiceForStats extends IntakeService
+{
+    /**
+     * @param array<int, array<string, mixed>> $events
+     */
+    public function __construct(private readonly array $events)
+    {
+    }
+
+    public function eventsBetween(int $userId, string $utcStart, string $utcEnd): array
+    {
+        return array_values(array_filter($this->events, static function (array $event) use ($userId, $utcStart, $utcEnd): bool {
+            return (int) $event['user_id'] === $userId
+                && $event['event_time'] >= $utcStart
+                && $event['event_time'] < $utcEnd;
+        }));
+    }
+}
+
+final class NullDailyGoalModel extends DailyGoalModel
+{
+    public function __construct()
+    {
+    }
+
+    public function where($key, $value = null, ?bool $escape = null)
+    {
+        return $this;
+    }
+
+    public function first()
+    {
+        return null;
+    }
+}
+
+final class InMemoryStatsUserModel extends UserModel
+{
+    public function __construct()
+    {
+    }
+
+    public function find($id = null)
+    {
+        if ((int) $id !== 1) {
+            return null;
+        }
+
+        return [
+            'id' => 1,
+            'display_name' => 'Ismenos User',
+            'timezone' => 'UTC',
+            'daily_target_ml' => 2000,
+            'preferred_unit' => 'ml',
+            'theme' => 'system',
+        ];
+    }
+}
