@@ -115,14 +115,117 @@ final class NfcTagServiceTest extends CIUnitTestCase
         $this->assertSame('https://example.com/water', $scan['redirect_url']);
     }
 
+    public function testScanValidQuickActionTagLogsIntake(): void
+    {
+        $intake = new TrackingFakeIntakeService();
+        $service = $this->makeService([
+            $this->tag([
+                'id' => 21,
+                'token_hash' => hash('sha256', 'quick-token'),
+                'label' => 'Desk glass',
+                'mode' => 'confirmation_page',
+                'quick_action_id' => 44,
+                'volume_ml' => null,
+            ]),
+        ], $intake);
+
+        $scan = $service->scan('quick-token');
+
+        $this->assertSame('confirmation_page', $scan['mode']);
+        $this->assertSame('nfc', $scan['event']['source']);
+        $this->assertSame(21, $scan['event']['nfc_tag_id']);
+        $this->assertCount(1, $intake->logCalls);
+        $this->assertSame(44, $intake->logCalls[0]['payload']['quick_action_id']);
+    }
+
+    public function testScanDisabledTagFailsSafely(): void
+    {
+        $service = $this->makeService([
+            $this->tag([
+                'token_hash' => hash('sha256', 'disabled-token'),
+                'is_enabled' => 0,
+            ]),
+        ]);
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('NFC tag not found or disabled.');
+
+        $service->scan('disabled-token');
+    }
+
+    public function testScanUnknownTokenFailsSafely(): void
+    {
+        $service = $this->makeService();
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('NFC tag not found or disabled.');
+
+        $service->scan('missing-token');
+    }
+
+    public function testSilentLogModeReturnsEvent(): void
+    {
+        $intake = new TrackingFakeIntakeService();
+        $service = $this->makeService([
+            $this->tag([
+                'id' => 31,
+                'token_hash' => hash('sha256', 'silent-token'),
+                'mode' => 'silent_log',
+                'volume_ml' => 300,
+            ]),
+        ], $intake);
+
+        $scan = $service->scan('silent-token');
+
+        $this->assertSame('silent_log', $scan['mode']);
+        $this->assertSame(300, $scan['event']['volume_ml']);
+        $this->assertCount(1, $intake->logCalls);
+    }
+
+    public function testConfirmationPageModeReturnsEvent(): void
+    {
+        $intake = new TrackingFakeIntakeService();
+        $service = $this->makeService([
+            $this->tag([
+                'id' => 32,
+                'token_hash' => hash('sha256', 'confirm-token'),
+                'mode' => 'confirmation_page',
+                'volume_ml' => 250,
+            ]),
+        ], $intake);
+
+        $scan = $service->scan('confirm-token');
+
+        $this->assertSame('confirmation_page', $scan['mode']);
+        $this->assertSame(32, $scan['event']['nfc_tag_id']);
+        $this->assertCount(1, $intake->logCalls);
+    }
+
+    public function testDashboardRedirectModeDoesNotLogIntake(): void
+    {
+        $intake = new TrackingFakeIntakeService();
+        $service = $this->makeService([
+            $this->tag([
+                'token_hash' => hash('sha256', 'dash-token'),
+                'mode' => 'dashboard_redirect',
+            ]),
+        ], $intake);
+
+        $scan = $service->scan('dash-token');
+
+        $this->assertSame('dashboard_redirect', $scan['mode']);
+        $this->assertStringEndsWith('/', $scan['redirect_url']);
+        $this->assertCount(0, $intake->logCalls);
+    }
+
     /**
      * @param array<int, array<string, mixed>> $tags
      */
-    private function makeService(array $tags = []): NfcTagService
+    private function makeService(array $tags = [], ?TrackingFakeIntakeService $intakeService = null): NfcTagService
     {
         return new NfcTagService(
             new InMemoryNfcTagModel($tags),
-            new FakeIntakeService(),
+            $intakeService ?? new TrackingFakeIntakeService(),
         );
     }
 
@@ -269,6 +372,56 @@ final class InMemoryNfcTagModel extends NfcTagModel
     }
 }
 
-final class FakeIntakeService extends IntakeService
+final class TrackingFakeIntakeService extends IntakeService
 {
+    /** @var list<array<string, mixed>> */
+    public array $logCalls = [];
+
+    /** @var list<array<string, mixed>> */
+    public array $undoCalls = [];
+
+    public function __construct()
+    {
+    }
+
+    public function logIntake(int $userId, array $payload, string $source = 'manual', ?int $nfcTagId = null): array
+    {
+        $this->logCalls[] = [
+            'user_id' => $userId,
+            'payload' => $payload,
+            'source' => $source,
+            'nfc_tag_id' => $nfcTagId,
+        ];
+
+        $volumeMl = (int) ($payload['volume_ml'] ?? 250);
+
+        return [
+            'id' => 800 + count($this->logCalls),
+            'user_id' => $userId,
+            'volume_ml' => $volumeMl,
+            'effective_volume_ml' => $volumeMl,
+            'source' => $source,
+            'nfc_tag_id' => $nfcTagId,
+            'quick_action_id' => $payload['quick_action_id'] ?? null,
+            'note' => $payload['note'] ?? null,
+        ];
+    }
+
+    public function undoLast(int $userId, string $source = 'undo', ?int $nfcTagId = null): array
+    {
+        $this->undoCalls[] = [
+            'user_id' => $userId,
+            'source' => $source,
+            'nfc_tag_id' => $nfcTagId,
+        ];
+
+        return [
+            'id' => 900 + count($this->undoCalls),
+            'user_id' => $userId,
+            'volume_ml' => -250,
+            'effective_volume_ml' => -250,
+            'source' => $source,
+            'nfc_tag_id' => $nfcTagId,
+        ];
+    }
 }

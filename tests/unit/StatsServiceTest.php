@@ -11,6 +11,39 @@ use CodeIgniter\Test\CIUnitTestCase;
  */
 final class StatsServiceTest extends CIUnitTestCase
 {
+    public function testRangeSummaryAggregatesDailyTotalsFromEvents(): void
+    {
+        $service = new StatsService(
+            new FakeIntakeServiceForStats([
+                [
+                    'id' => 1,
+                    'user_id' => 1,
+                    'event_time' => '2026-04-26 06:00:00',
+                    'volume_ml' => 300,
+                    'effective_volume_ml' => 270,
+                    'undone_at' => null,
+                ],
+                [
+                    'id' => 2,
+                    'user_id' => 1,
+                    'event_time' => '2026-04-26 18:00:00',
+                    'volume_ml' => 200,
+                    'effective_volume_ml' => 200,
+                    'undone_at' => null,
+                ],
+            ]),
+            new NullDailyGoalModel(),
+            new InMemoryStatsUserModel(),
+        );
+
+        $summary = $service->rangeSummary(1, '2026-04-26', '2026-04-26');
+
+        $this->assertSame(500, $summary['totals']['volume_ml']);
+        $this->assertSame(470, $summary['totals']['effective_volume_ml']);
+        $this->assertSame(2, $summary['days'][0]['event_count']);
+        $this->assertSame(23.5, $summary['totals']['percent']);
+    }
+
     public function testRangeSummaryDerivesTotalsFromImmutableEventLogAfterUndo(): void
     {
         $service = new StatsService(

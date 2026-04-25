@@ -136,6 +136,25 @@ final class NotificationServiceTest extends CIUnitTestCase
         $this->assertCount(0, $service->sentMessages);
     }
 
+    public function testDisabledTargetDoesNotSend(): void
+    {
+        $service = $this->makeService(
+            rules: [$this->rule(sendTime: '21:00:00')],
+            now: '2026-04-25 21:00:00+00:00',
+            targets: [[
+                'id' => 10,
+                'user_id' => 1,
+                'label' => 'Phone',
+                'service_url' => 'ntfy://example/topic',
+                'is_enabled' => 0,
+            ]],
+        );
+
+        $this->assertSame(0, $service->sendDailySummary(1));
+        $this->assertCount(0, $service->sentMessages);
+        $this->assertNull($service->rulesState()[0]['last_sent_at']);
+    }
+
     public function testFailedSendDoesNotMarkRuleAsSent(): void
     {
         $service = $this->makeService(
@@ -151,15 +170,17 @@ final class NotificationServiceTest extends CIUnitTestCase
     /**
      * @param array<int, array<string, mixed>> $rules
      * @param array<int, array<string, mixed>> $users
+     * @param array<int, array<string, mixed>>|null $targets
      */
     private function makeService(
         array $rules,
         ?array $users = null,
         string $now = '2026-04-25 21:00:00+00:00',
         bool $sendResult = true,
+        ?array $targets = null,
     ): TestNotificationService {
         $ruleModel = new InMemoryNotificationRuleModel($rules);
-        $targetModel = new InMemoryNotificationTargetModel([
+        $targetModel = new InMemoryNotificationTargetModel($targets ?? [
             [
                 'id' => 10,
                 'user_id' => 1,
