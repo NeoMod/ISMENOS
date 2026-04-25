@@ -1,0 +1,273 @@
+name: Alpha CI
+
+on:
+  push:
+    branches:
+      - "**"
+    tags:
+      - "v*.*.*"
+      - "*.*.*"
+  pull_request:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  alpha:
+    runs-on: docker
+    env:
+      DOCKER_HOST: ${{ vars.CI_DOCKER_HOST }}
+      REGISTRY_PUSH_HOST: ${{ vars.REGISTRY_PUSH_HOST }}
+      REGISTRY_PUBLIC_HOST: ${{ vars.REGISTRY_PUBLIC_HOST }}
+      IMAGE_NAMESPACE: ${{ vars.IMAGE_NAMESPACE }}
+      IMAGE_PATH: ${{ vars.IMAGE_PATH }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate CI registry configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in DOCKER_HOST REGISTRY_PUSH_HOST REGISTRY_PUBLIC_HOST; do
+            if [ -z "${!name:-}" ]; then
+              echo "Missing required Forgejo variable: ${name}"
+              exit 1
+            fi
+          done
+
+      - name: Check Docker daemon
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker version
+          docker info
+
+      - name: Image metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          PUSH_HOST="${REGISTRY_PUSH_HOST#https://}"
+          PUSH_HOST="${PUSH_HOST#http://}"
+          PUBLIC_HOST="${REGISTRY_PUBLIC_HOST#https://}"
+          PUBLIC_HOST="${PUBLIC_HOST#http://}"
+
+          IMAGE_REPOSITORY="${IMAGE_PATH:-}"
+          if [ -z "${IMAGE_REPOSITORY}" ]; then
+            REPOSITORY_NAME="${GITHUB_REPOSITORY#*/}"
+            if [ -n "${IMAGE_NAMESPACE:-}" ]; then
+              IMAGE_REPOSITORY="${IMAGE_NAMESPACE}/${REPOSITORY_NAME}"
+            else
+              IMAGE_REPOSITORY="${GITHUB_REPOSITORY}"
+            fi
+          fi
+
+          PUSH_IMAGE="$(echo "${PUSH_HOST}/${IMAGE_REPOSITORY}" | tr '[:upper:]' '[:lower:]')"
+          PUBLIC_IMAGE="$(echo "${PUBLIC_HOST}/${IMAGE_REPOSITORY}" | tr '[:upper:]' '[:lower:]')"
+          LOCAL_IMAGE="ismenos-app:ci-${GITHUB_SHA}"
+          CI_IMAGE="ismenos-ci:${GITHUB_SHA}"
+          CREATED="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          REVISION="${GITHUB_SHA}"
+          VERSION="${GITHUB_REF_NAME:-ci}"
+
+          echo "PUSH_REGISTRY_HOST=${PUSH_HOST}" >> "$GITHUB_ENV"
+          echo "PUBLIC_REGISTRY_HOST=${PUBLIC_HOST}" >> "$GITHUB_ENV"
+          echo "IMAGE_REPOSITORY=${IMAGE_REPOSITORY}" >> "$GITHUB_ENV"
+          echo "PUSH_IMAGE=${PUSH_IMAGE}" >> "$GITHUB_ENV"
+          echo "PUBLIC_IMAGE=${PUBLIC_IMAGE}" >> "$GITHUB_ENV"
+          echo "LOCAL_IMAGE=${LOCAL_IMAGE}" >> "$GITHUB_ENV"
+          echo "CI_IMAGE=${CI_IMAGE}" >> "$GITHUB_ENV"
+          echo "CREATED=${CREATED}" >> "$GITHUB_ENV"
+          echo "REVISION=${REVISION}" >> "$GITHUB_ENV"
+          echo "VERSION=${VERSION}" >> "$GITHUB_ENV"
+
+          echo "Push image base: ${PUSH_IMAGE}"
+          echo "Public pull image base: ${PUBLIC_IMAGE}"
+
+      - name: Build production image
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker build \
+            --target app \
+            --build-arg VERSION="${VERSION}" \
+            --build-arg REVISION="${REVISION}" \
+            --build-arg CREATED="${CREATED}" \
+            --build-arg SOURCE_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
+            -t "${LOCAL_IMAGE}" \
+            -f docker/php/Dockerfile .
+
+      - name: Build CI test image
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker build \
+            --target ci \
+            -t "${CI_IMAGE}" \
+            -f docker/php/Dockerfile .
+
+      - name: Verify backend dependencies inside CI image
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm -w /var/www/html "${CI_IMAGE}" composer validate --no-check-publish
+          docker run --rm -w /var/www/html "${CI_IMAGE}" php spark --version
+
+      - name: Verify frontend dependencies inside CI image
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm -w /var/www/html/frontend "${CI_IMAGE}" npm --version
+          docker run --rm -w /var/www/html/frontend "${CI_IMAGE}" test -d node_modules
+
+      - name: PHP syntax lint
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm -w /var/www/html "${CI_IMAGE}" \
+            bash -lc 'find app public tests -name "*.php" -print0 | xargs -0 -n1 php -l'
+
+      - name: CodeIgniter tests
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            -w /var/www/html \
+            -e CI_ENVIRONMENT=testing \
+            "${CI_IMAGE}" \
+            composer test:coverage
+
+      - name: Frontend typecheck
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm -w /var/www/html/frontend "${CI_IMAGE}" npm run typecheck
+
+      - name: Frontend build
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm -w /var/www/html/frontend "${CI_IMAGE}" npm run build
+
+      - name: Start MariaDB for migration test
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker rm -f ismenos-ci-db 2>/dev/null || true
+          docker network create ismenos-ci 2>/dev/null || true
+          docker run -d \
+            --name ismenos-ci-db \
+            --network ismenos-ci \
+            -e MARIADB_ROOT_PASSWORD=ci-root \
+            -e MARIADB_DATABASE=ismenos \
+            -e MARIADB_USER=ismenos \
+            -e MARIADB_PASSWORD=ci-password \
+            mariadb:11.4 \
+            --character-set-server=utf8mb4 \
+            --collation-server=utf8mb4_unicode_ci
+          for i in $(seq 1 60); do
+            if docker exec ismenos-ci-db healthcheck.sh --connect --innodb_initialized; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs ismenos-ci-db
+          exit 1
+
+      - name: Run migrations against MariaDB
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            --network ismenos-ci \
+            -w /var/www/html \
+            -e CI_ENVIRONMENT=development \
+            -e APP_BASE_URL=http://localhost \
+            -e 'database.default.hostname=ismenos-ci-db' \
+            -e 'database.default.database=ismenos' \
+            -e 'database.default.username=ismenos' \
+            -e 'database.default.password=ci-password' \
+            -e 'database.default.DBDriver=MySQLi' \
+            -e 'database.default.port=3306' \
+            -e 'encryption.key=ci-not-a-runtime-secret' \
+            "${CI_IMAGE}" \
+            php spark migrate --all
+
+      - name: Publish image
+        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          SHORT_SHA="$(echo "${GITHUB_SHA}" | cut -c1-7)"
+          TAGS=""
+          SOURCE_IMAGE=""
+
+          echo "${{ secrets.REGISTRY_TOKEN }}" | docker login "${PUSH_REGISTRY_HOST}" -u "${{ secrets.REGISTRY_USERNAME }}" --password-stdin
+
+          if [ "${GITHUB_REF}" = "refs/heads/main" ]; then
+            # main is development stream. Never publish latest from main.
+            # This path uses the image built in this workflow run.
+            SOURCE_IMAGE="${LOCAL_IMAGE}"
+            TAGS="edge sha-${SHORT_SHA}"
+          elif [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            if ! echo "${GITHUB_REF_NAME}" | grep -Eq '^v?[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+              echo "Non-semver tag ${GITHUB_REF_NAME}. Image publish skipped."
+              exit 0
+            fi
+
+            # Tags promote an existing sha image instead of rebuilding the same commit.
+            # Required order: push main first, then tag the same commit.
+            SOURCE_IMAGE="${PUSH_IMAGE}:sha-${SHORT_SHA}"
+            echo "Promoting existing image: ${SOURCE_IMAGE}"
+            if ! docker pull "${SOURCE_IMAGE}"; then
+              echo "Missing source image: ${SOURCE_IMAGE}"
+              echo "Push main first, wait for sha-${SHORT_SHA} image, then push this tag again."
+              exit 1
+            fi
+
+            VERSION="${GITHUB_REF_NAME}"
+            NORMALIZED_VERSION="${VERSION#v}"
+            TAGS="${VERSION}"
+
+            if echo "${VERSION}" | grep -Eq '^v[0-9]'; then
+              TAGS="${TAGS} ${NORMALIZED_VERSION}"
+            fi
+
+            # latest only means stable release. Pre-release tags alpha/beta/rc do not publish latest.
+            if echo "${NORMALIZED_VERSION}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+              TAGS="${TAGS} latest"
+            fi
+          else
+            echo "Not main and not tag. Checks ran, image publish skipped."
+            exit 0
+          fi
+
+          echo "Publishing tags: ${TAGS}"
+          for tag in ${TAGS}; do
+            PUSH_TAG="${PUSH_IMAGE}:${tag}"
+            PUBLIC_TAG="${PUBLIC_IMAGE}:${tag}"
+            docker tag "${SOURCE_IMAGE}" "${PUSH_TAG}"
+            docker push "${PUSH_TAG}"
+            echo "Published via LAN endpoint: ${PUSH_TAG}"
+            echo "Public pull name: ${PUBLIC_TAG}"
+          done
+
+      - name: Cleanup
+        if: always()
+        shell: bash
+        run: |
+          docker rm -f ismenos-ci-db 2>/dev/null || true
+          docker network rm ismenos-ci 2>/dev/null || true
