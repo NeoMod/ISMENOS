@@ -105,6 +105,15 @@ final class PushSubscriptionsApiTest extends CIUnitTestCase
 
     public function testDeleteAllPushSubscriptionsRouteDeletesOnlyCurrentUserSubscriptions(): void
     {
+        $this->db->table('users')->insert([
+            'id' => 2,
+            'display_name' => 'Second User',
+            'timezone' => 'UTC',
+            'daily_target_ml' => 2000,
+            'preferred_unit' => 'ml',
+            'theme' => 'system',
+        ]);
+
         $this->db->table('push_subscriptions')->insertBatch([
             [
                 'user_id' => 1,
