@@ -62,23 +62,20 @@ final class ExportApiFlowTest extends CIUnitTestCase
             $header[0] = preg_replace('/^\xEF\xBB\xBF/', '', (string) $header[0]);
         }
 
-        $expectedHeader = [
-            'id',
-            'event_time_utc',
-            'volume_ml',
-            'effective_volume_ml',
-            'drink_type',
-            'hydration_factor',
-            'source',
-            'container',
-            'quick_action',
-            'nfc_tag_id',
-            'undo_of_event_id',
-            'undone_at',
-            'note',
-        ];
-
-        $this->assertSame($expectedHeader, array_slice($header, 0, count($expectedHeader)));
+        $this->assertGreaterThanOrEqual(13, count($header));
+        $this->assertSame('id', $header[0] ?? null);
+        $this->assertSame('event_time_utc', $header[1] ?? null);
+        $this->assertSame('volume_ml', $header[2] ?? null);
+        $this->assertSame('effective_volume_ml', $header[3] ?? null);
+        $this->assertSame('drink_type', $header[4] ?? null);
+        $this->assertSame('hydration_factor', $header[5] ?? null);
+        $this->assertSame('source', $header[6] ?? null);
+        $this->assertSame('container', $header[7] ?? null);
+        $this->assertSame('quick_action', $header[8] ?? null);
+        $this->assertSame('nfc_tag_id', $header[9] ?? null);
+        $this->assertSame('undo_of_event_id', $header[10] ?? null);
+        $this->assertSame('undone_at', $header[11] ?? null);
+        $this->assertSame('note', $header[12] ?? null);
 
         $matchingRow = null;
         foreach (array_slice($lines, 1) as $line) {
