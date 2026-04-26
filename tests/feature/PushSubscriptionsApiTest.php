@@ -55,17 +55,15 @@ final class PushSubscriptionsApiTest extends CIUnitTestCase
             ],
         ];
 
-        $create = $this->call('POST', 'api/push-subscriptions', $payload);
+        $create = $this
+            ->withBody(json_encode($payload), 'application/json')
+            ->call('POST', 'api/push-subscriptions');
 
         $create->assertStatus(201);
-        $create->assertJSONFragment([
-            'ok' => true,
-            'data' => [
-                'item' => [
-                    'endpoint' => 'https://push.example.test/sub/1',
-                ],
-            ],
-        ]);
+        $createJson = json_decode((string) $create->getJSON(), true);
+        $this->assertIsArray($createJson);
+        $this->assertTrue($createJson['ok'] ?? false);
+        $this->assertSame('https://push.example.test/sub/1', $createJson['data']['item']['endpoint'] ?? null);
         $this->seeInDatabase('push_subscriptions', [
             'user_id' => 1,
             'endpoint' => 'https://push.example.test/sub/1',
@@ -73,9 +71,10 @@ final class PushSubscriptionsApiTest extends CIUnitTestCase
 
         $index = $this->call('GET', 'api/push-subscriptions');
         $index->assertStatus(200);
-        $index->assertJSONFragment([
-            'endpoint' => 'https://push.example.test/sub/1',
-        ]);
+        $indexJson = json_decode((string) $index->getJSON(), true);
+        $this->assertIsArray($indexJson);
+        $this->assertTrue($indexJson['ok'] ?? false);
+        $this->assertSame('https://push.example.test/sub/1', $indexJson['data']['items'][0]['endpoint'] ?? null);
 
         $row = $this->db->table('push_subscriptions')
             ->where('user_id', 1)
@@ -85,12 +84,10 @@ final class PushSubscriptionsApiTest extends CIUnitTestCase
 
         $delete = $this->call('DELETE', 'api/push-subscriptions/' . (int) $row['id']);
         $delete->assertStatus(200);
-        $delete->assertJSONFragment([
-            'ok' => true,
-            'data' => [
-                'deleted' => true,
-            ],
-        ]);
+        $deleteJson = json_decode((string) $delete->getJSON(), true);
+        $this->assertIsArray($deleteJson);
+        $this->assertTrue($deleteJson['ok'] ?? false);
+        $this->assertTrue($deleteJson['data']['deleted'] ?? false);
         $this->dontSeeInDatabase('push_subscriptions', [
             'id' => (int) $row['id'],
             'deleted_at' => null,
