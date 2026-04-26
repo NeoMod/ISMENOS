@@ -2,6 +2,7 @@
 
 use CodeIgniter\Test\CIUnitTestCase;
 use CodeIgniter\Test\FeatureTestTrait;
+use Config\Services;
 
 /**
  * @internal
@@ -9,6 +10,15 @@ use CodeIgniter\Test\FeatureTestTrait;
 final class HealthRouteTest extends CIUnitTestCase
 {
     use FeatureTestTrait;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Services::resetSingle('response');
+        Services::resetSingle('security');
+        Services::resetSingle('redirectresponse');
+    }
 
     public function testHealthReturns200WithoutCookies(): void
     {
