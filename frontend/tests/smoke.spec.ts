@@ -6,6 +6,12 @@ type MockEnvelope = {
 };
 
 type ApiOverride = (method: string, path: string) => MockEnvelope | null;
+type PushEnvironmentOptions = {
+  currentEndpoint?: string | null;
+  permission?: NotificationPermission;
+  requestPermissionResult?: NotificationPermission;
+  subscribeEndpoint?: string;
+};
 
 function apiOk(data: unknown, status = 200): MockEnvelope {
   return {
@@ -221,6 +227,82 @@ async function mockApi(page: Page, override?: ApiOverride): Promise<void> {
   });
 }
 
+async function mockPushEnvironment(page: Page, options: PushEnvironmentOptions = {}): Promise<void> {
+  await page.addInitScript((config: PushEnvironmentOptions) => {
+    const state = {
+      endpoint: config.currentEndpoint ?? null,
+      permission: config.permission ?? 'default',
+      requestPermissionResult: config.requestPermissionResult ?? config.permission ?? 'default',
+      subscribeEndpoint: config.subscribeEndpoint ?? 'https://push.example.test/device-current',
+    };
+
+    const buildSubscription = (endpoint: string) => ({
+      endpoint,
+      options: {
+        userVisibleOnly: true,
+        applicationServerKey: null,
+      },
+      toJSON() {
+        return {
+          endpoint,
+          expirationTime: null,
+          keys: {
+            p256dh: 'fake-p256dh',
+            auth: 'fake-auth',
+          },
+        };
+      },
+      unsubscribe() {
+        state.endpoint = null;
+        return Promise.resolve(true);
+      },
+    });
+
+    const registration = {
+      pushManager: {
+        async getSubscription() {
+          return state.endpoint ? buildSubscription(state.endpoint) : null;
+        },
+        async subscribe() {
+          state.endpoint = state.subscribeEndpoint;
+          return buildSubscription(state.endpoint);
+        },
+      },
+    };
+
+    class MockNotification {
+      static requestPermission() {
+        state.permission = state.requestPermissionResult;
+        return Promise.resolve(state.requestPermissionResult);
+      }
+    }
+
+    Object.defineProperty(MockNotification, 'permission', {
+      configurable: true,
+      get: () => state.permission,
+    });
+
+    Object.defineProperty(window, 'Notification', {
+      configurable: true,
+      value: MockNotification,
+    });
+
+    Object.defineProperty(window, 'PushManager', {
+      configurable: true,
+      value: function PushManager() {},
+    });
+
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: {
+        ready: Promise.resolve(registration),
+        getRegistration: async () => registration,
+        register: async () => registration,
+      },
+    });
+  }, options);
+}
+
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     const installMeta = () => {
@@ -242,6 +324,7 @@ test.beforeEach(async ({ page }) => {
     installMeta();
   });
 
+  await mockPushEnvironment(page);
   await mockApi(page);
 });
 
@@ -268,7 +351,8 @@ test('nfc page visible from settings', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Subscribe' })).toBeVisible();
   await expect(page.getByText('Support')).toBeVisible();
   await expect(page.getByText('Permission')).toBeVisible();
-  await expect(page.getByText('Subscription')).toBeVisible();
+  await expect(page.getByText('This device')).toBeVisible();
+  await expect(page.getByText('Account')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'NFC' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Create NFC tag' })).toBeVisible();
 });
@@ -401,4 +485,108 @@ test('frontend helper sends csrf header and uses rotated token on next write', a
 
   await page.getByRole('button', { name: 'Undo last event' }).click();
   await expect(page.getByText('Last event undone.')).toBeVisible();
+});
+
+test('push ui shows account subscribed but current device not subscribed', async ({ page }) => {
+  await mockPushEnvironment(page, {
+    permission: 'default',
+    currentEndpoint: null,
+  });
+
+  await mockApi(page, (method, path) => {
+    if (path === '/api/push-subscriptions') {
+      return apiOk({
+        items: [
+          {
+            id: 11,
+            endpoint: 'https://push.example.test/other-device',
+          },
+        ],
+      });
+    }
+
+    return defaultApiResponse(method, path);
+  });
+
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Settings' }).click();
+
+  await expect(page.getByText('Permission')).toBeVisible();
+  await expect(page.getByText('Default')).toBeVisible();
+  await expect(page.getByText('This device')).toBeVisible();
+  await expect(page.getByText('Not subscribed', { exact: true })).toBeVisible();
+  await expect(page.getByText('Account')).toBeVisible();
+  await expect(page.getByText('1 device')).toBeVisible();
+  await expect(page.getByText('Subscribed on another device.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Subscribe' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Unsubscribe' })).toHaveCount(0);
+});
+
+test('push ui shows current device subscribed and unsubscribe removes matching backend subscription only', async ({ page }) => {
+  const currentEndpoint = 'https://push.example.test/current-device';
+  let deletedId: number | null = null;
+  let subscriptions = [
+    { id: 7, endpoint: currentEndpoint },
+    { id: 9, endpoint: 'https://push.example.test/other-device' },
+  ];
+
+  await mockPushEnvironment(page, {
+    permission: 'granted',
+    currentEndpoint,
+  });
+
+  await mockApi(page, (method, path) => {
+    if (path === '/api/push-subscriptions' && method === 'GET') {
+      return apiOk({ items: subscriptions });
+    }
+
+    if (path === '/api/push-subscriptions/7' && method === 'DELETE') {
+      deletedId = 7;
+      subscriptions = subscriptions.filter((item) => item.id !== 7);
+
+      return apiOk({ deleted: true });
+    }
+
+    if (path === '/api/push-subscriptions/9' && method === 'DELETE') {
+      deletedId = 9;
+      subscriptions = subscriptions.filter((item) => item.id !== 9);
+
+      return apiOk({ deleted: true });
+    }
+
+    return defaultApiResponse(method, path);
+  });
+
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Settings' }).click();
+
+  await expect(page.getByText('Granted')).toBeVisible();
+  await expect(page.getByText('Subscribed', { exact: true })).toBeVisible();
+  await expect(page.getByText('2 devices')).toBeVisible();
+  await expect(page.getByText('Also subscribed on 1 other device.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Subscribe' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Unsubscribe' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Unsubscribe' }).click();
+
+  expect(deletedId).toBe(7);
+  await expect(page.getByText('Push notifications disabled on this device.')).toBeVisible();
+});
+
+test('push ui shows denied permission state', async ({ page }) => {
+  await mockPushEnvironment(page, {
+    permission: 'denied',
+    requestPermissionResult: 'denied',
+    currentEndpoint: null,
+  });
+
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Settings' }).click();
+
+  await expect(page.getByText('Denied')).toBeVisible();
+  await expect(page.getByText('Not subscribed', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Subscribe' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Subscribe' }).click();
+  await expect(page.getByText('Notification permission denied. Enable notifications in browser settings and try again.')).toBeVisible();
 });

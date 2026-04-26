@@ -67,6 +67,7 @@ const containers = ref<Container[]>([]);
 const nfcTags = ref<NfcTag[]>([]);
 const pushConfig = ref<PushConfig | null>(null);
 const pushSubscriptions = ref<PushSubscriptionItem[]>([]);
+const pushDeviceSubscription = ref<PushSubscription | null>(null);
 const pushLoading = ref(false);
 const pushError = ref('');
 const pushNotice = ref('');
@@ -102,13 +103,43 @@ const lastUndoable = computed(() => today.value.events.find((event) => event.vol
 const volumeQuickActions = computed(() => quickActions.value.filter((item) => item.volume_ml));
 const enabledContainers = computed(() => containers.value.filter((item) => item.is_enabled && item.capacity_ml));
 const pushConfigured = computed(() => Boolean(pushConfig.value?.enabled && pushConfig.value.public_key));
-const pushIsSubscribed = computed(() => pushSubscriptions.value.length > 0);
+const pushCurrentEndpoint = computed(() => pushDeviceSubscription.value?.endpoint ?? null);
+const pushCurrentBackendSubscription = computed(() => (
+  pushCurrentEndpoint.value
+    ? pushSubscriptions.value.find((item) => item.endpoint === pushCurrentEndpoint.value) ?? null
+    : null
+));
+const pushDeviceIsSubscribed = computed(() => pushDeviceSubscription.value !== null);
+const pushAccountSubscriptionCount = computed(() => pushSubscriptions.value.length);
+const pushOtherDeviceCount = computed(() => Math.max(
+  pushAccountSubscriptionCount.value - (pushCurrentBackendSubscription.value ? 1 : 0),
+  0,
+));
 const pushSupportLabel = computed(() => (pushSupported.value ? 'Supported' : 'Unsupported'));
 const pushPermissionLabel = computed(() => {
   if (pushPermission.value === 'unsupported') return 'Unsupported';
   return pushPermission.value.charAt(0).toUpperCase() + pushPermission.value.slice(1);
 });
-const pushSubscriptionLabel = computed(() => (pushIsSubscribed.value ? 'Subscribed' : 'Not subscribed'));
+const pushDeviceLabel = computed(() => (pushDeviceIsSubscribed.value ? 'Subscribed' : 'Not subscribed'));
+const pushAccountLabel = computed(() => {
+  if (pushAccountSubscriptionCount.value === 0) return 'No devices';
+  return pushAccountSubscriptionCount.value === 1 ? '1 device' : `${pushAccountSubscriptionCount.value} devices`;
+});
+const pushOtherDevicesLabel = computed(() => {
+  if (pushOtherDeviceCount.value === 0) return 'No other devices';
+  return pushOtherDeviceCount.value === 1 ? '1 other device' : `${pushOtherDeviceCount.value} other devices`;
+});
+const pushAccountNotice = computed(() => {
+  if (!pushDeviceIsSubscribed.value && pushAccountSubscriptionCount.value > 0) {
+    return 'Subscribed on another device.';
+  }
+
+  if (pushDeviceIsSubscribed.value && pushOtherDeviceCount.value > 0) {
+    return `Also subscribed on ${pushOtherDevicesLabel.value.toLowerCase()}.`;
+  }
+
+  return '';
+});
 const activeTitle = computed(() => {
   switch (activeTab.value) {
     case 'history':
@@ -394,6 +425,43 @@ async function registerPushServiceWorker() {
   return registration;
 }
 
+async function currentPushRegistration(options: { ensure?: boolean } = {}): Promise<ServiceWorkerRegistration | null> {
+  if (!('serviceWorker' in navigator)) {
+    return null;
+  }
+
+  const existing = await navigator.serviceWorker.getRegistration(serviceWorkerScope())
+    ?? await navigator.serviceWorker.getRegistration();
+  if (existing !== undefined && existing !== null) {
+    return existing;
+  }
+
+  if (!options.ensure) {
+    return null;
+  }
+
+  try {
+    return await registerPushServiceWorker();
+  } catch {
+    return null;
+  }
+}
+
+async function syncCurrentDeviceSubscription(options: { ensureWorker?: boolean } = {}): Promise<PushSubscription | null> {
+  updatePushSupportState();
+
+  if (!pushSupported.value) {
+    pushDeviceSubscription.value = null;
+    return null;
+  }
+
+  const registration = await currentPushRegistration({ ensure: options.ensureWorker });
+  const browserSubscription = registration ? await registration.pushManager.getSubscription() : null;
+  pushDeviceSubscription.value = browserSubscription;
+
+  return browserSubscription;
+}
+
 async function loadPushState() {
   updatePushSupportState();
   pushLoading.value = true;
@@ -401,6 +469,8 @@ async function loadPushState() {
   pushNotice.value = '';
 
   try {
+    await syncCurrentDeviceSubscription();
+
     const [configData, subscriptionsData] = await Promise.all([
       api.pushConfig(),
       api.pushSubscriptions(),
@@ -621,6 +691,7 @@ async function subscribeToPush() {
     }
 
     await api.createPushSubscription(payload);
+    pushDeviceSubscription.value = browserSubscription;
     await loadPushState();
     pushNotice.value = 'Push notifications enabled.';
     showToast('success', pushNotice.value);
@@ -644,26 +715,27 @@ async function unsubscribeFromPush() {
       throw new Error('Push notifications are not supported in this browser or context.');
     }
 
-    const registration = await navigator.serviceWorker.getRegistration(serviceWorkerScope())
-      ?? await navigator.serviceWorker.getRegistration();
-    const browserSubscription = registration ? await registration.pushManager.getSubscription() : null;
+    const browserSubscription = pushDeviceSubscription.value ?? await syncCurrentDeviceSubscription();
     const endpoint = browserSubscription?.endpoint ?? null;
-    const backendSubscription = pushSubscriptions.value.find((item) => item.endpoint === endpoint)
-      ?? pushSubscriptions.value[0]
-      ?? null;
+    const backendSubscription = endpoint
+      ? pushSubscriptions.value.find((item) => item.endpoint === endpoint) ?? null
+      : null;
 
-    if (backendSubscription === null) {
-      throw new Error('No backend push subscription found to remove.');
+    if (browserSubscription === null && backendSubscription === null) {
+      throw new Error('No current device push subscription found to remove.');
     }
-
-    await api.deletePushSubscription(backendSubscription.id);
 
     if (browserSubscription !== null) {
       await browserSubscription.unsubscribe();
     }
 
+    if (backendSubscription !== null) {
+      await api.deletePushSubscription(backendSubscription.id);
+    }
+
+    pushDeviceSubscription.value = null;
     await loadPushState();
-    pushNotice.value = 'Push notifications disabled.';
+    pushNotice.value = 'Push notifications disabled on this device.';
     showToast('success', pushNotice.value);
   } catch (caught) {
     pushError.value = errorMessage(caught, 'Push unsubscribe failed.');
@@ -975,7 +1047,7 @@ onBeforeUnmount(() => {
               <div v-if="pushNotice" class="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-100" role="status">
                 {{ pushNotice }}
               </div>
-              <div class="grid grid-cols-1 gap-2 text-sm sm:grid-cols-3">
+              <div class="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
                 <div class="rounded-lg bg-slate-50 px-3 py-3 dark:bg-slate-800">
                   <p class="text-xs font-semibold uppercase tracking-normal text-slate-500 dark:text-slate-400">Support</p>
                   <p class="mt-1 font-bold">{{ pushSupportLabel }}</p>
@@ -985,19 +1057,26 @@ onBeforeUnmount(() => {
                   <p class="mt-1 font-bold">{{ pushPermissionLabel }}</p>
                 </div>
                 <div class="rounded-lg bg-slate-50 px-3 py-3 dark:bg-slate-800">
-                  <p class="text-xs font-semibold uppercase tracking-normal text-slate-500 dark:text-slate-400">Subscription</p>
-                  <p class="mt-1 font-bold">{{ pushSubscriptionLabel }}</p>
+                  <p class="text-xs font-semibold uppercase tracking-normal text-slate-500 dark:text-slate-400">This device</p>
+                  <p class="mt-1 font-bold">{{ pushDeviceLabel }}</p>
+                </div>
+                <div class="rounded-lg bg-slate-50 px-3 py-3 dark:bg-slate-800">
+                  <p class="text-xs font-semibold uppercase tracking-normal text-slate-500 dark:text-slate-400">Account</p>
+                  <p class="mt-1 font-bold">{{ pushAccountLabel }}</p>
                 </div>
               </div>
+              <p v-if="pushAccountNotice" class="text-sm font-medium text-slate-500 dark:text-slate-400">
+                {{ pushAccountNotice }}
+              </p>
               <p v-if="pushConfig && !pushConfigured" class="text-sm font-medium text-slate-500 dark:text-slate-400">
                 Server push config missing or disabled. Subscribe will fail until VAPID config is set.
               </p>
               <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <button class="tap flex w-full items-center justify-center gap-2 rounded-lg bg-water px-4 font-bold text-white disabled:cursor-not-allowed disabled:opacity-50" type="button" :disabled="pushLoading" @click="subscribeToPush">
+                <button v-if="!pushDeviceIsSubscribed" class="tap flex w-full items-center justify-center gap-2 rounded-lg bg-water px-4 font-bold text-white disabled:cursor-not-allowed disabled:opacity-50" type="button" :disabled="pushLoading" @click="subscribeToPush">
                   <Bell class="h-5 w-5" />
                   {{ pushLoading ? 'Working…' : 'Subscribe' }}
                 </button>
-                <button v-if="pushIsSubscribed" class="tap flex w-full items-center justify-center gap-2 rounded-lg border border-slate-300 px-4 font-bold dark:border-slate-700" type="button" :disabled="pushLoading" @click="unsubscribeFromPush">
+                <button v-if="pushDeviceIsSubscribed" class="tap flex w-full items-center justify-center gap-2 rounded-lg border border-slate-300 px-4 font-bold dark:border-slate-700" type="button" :disabled="pushLoading" @click="unsubscribeFromPush">
                   <Undo2 class="h-5 w-5" />
                   Unsubscribe
                 </button>
