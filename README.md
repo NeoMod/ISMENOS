@@ -15,21 +15,27 @@ Self-hosted, Android-friendly, NFC-first water intake tracker.
 Production deploy uses [`docker-compose.yml`](docker-compose.yml).
 
 1. Copy `.env.example` to `.env`.
-2. Set at minimum:
+2. Set required values before startup:
    - `APP_BASE_URL=https://water.example.com`
    - `MARIADB_ROOT_PASSWORD`
    - `MARIADB_PASSWORD`
    - `CI_ENCRYPTION_KEY`
    - `ISMENOS_ADMIN_USERNAME`
    - `ISMENOS_ADMIN_PASSWORD` or `ISMENOS_ADMIN_PASSWORD_HASH`
-3. Build and start:
+3. If browser push is enabled, also set:
+   - `PUSH_VAPID_SUBJECT`
+   - `PUSH_VAPID_PUBLIC_KEY`
+   - `PUSH_VAPID_PRIVATE_KEY`
+4. Start stack:
    ```sh
    docker compose build
    docker compose up -d db apprise
    docker compose run --rm app php spark migrate --all
    docker compose up -d
    ```
-4. Open `APP_BASE_URL/login` and sign in.
+5. Open `APP_BASE_URL/login` and sign in.
+
+ISMENOS no longer ships fallback secret defaults in Compose. Missing required secrets now stop startup early.
 
 Production stack contains:
 
@@ -48,19 +54,19 @@ Frontend is built into `public/app` in container, then served through CodeIgnite
 | `ISMENOS_FRONTEND_PORT` | Optional Vite dev server port for dev override profile. Default `5173`. |
 | `MARIADB_DATABASE` | Database name. Default `ismenos`. |
 | `MARIADB_USER` | Database user. Default `ismenos`. |
-| `MARIADB_PASSWORD` | Database password. Change before deploy. |
-| `MARIADB_ROOT_PASSWORD` | MariaDB root password. Change before deploy. |
-| `CI_ENCRYPTION_KEY` | CodeIgniter encryption key. Change before deploy. |
-| `ISMENOS_ADMIN_USERNAME` | Bootstrap admin username. Used only when no admin exists yet. |
-| `ISMENOS_ADMIN_PASSWORD` | Bootstrap admin password. Optional when hash env is used. |
+| `MARIADB_PASSWORD` | Required secret. Compose fails if missing or empty. |
+| `MARIADB_ROOT_PASSWORD` | Required secret. Compose fails if missing or empty. |
+| `CI_ENCRYPTION_KEY` | Required secret. Generate with `php spark key:generate --show`. Compose fails if missing or empty. |
+| `ISMENOS_ADMIN_USERNAME` | Required bootstrap admin username. Container fails if missing or empty. |
+| `ISMENOS_ADMIN_PASSWORD` | Required bootstrap admin password unless hash env is set. Must change from placeholder. |
 | `ISMENOS_ADMIN_PASSWORD_HASH` | Optional pre-hashed bootstrap password. Preferred over plain password env. |
 | `NFC_TOKEN_BYTES` | Random bytes used for NFC tokens. Default `12`. |
 | `NOTIFICATIONS_ENABLED` | Enables Apprise transport when `true`. Does not enable browser push. |
 | `APPRISE_API_URL` | Apprise API base URL used only for Apprise notifications. Default `http://apprise:8000`. |
 | `PUSH_NOTIFICATIONS_ENABLED` | Enables browser push delivery when `true` and VAPID keys are set. |
-| `PUSH_VAPID_SUBJECT` | VAPID subject. Use `mailto:...` or public `https://...` app URL. |
-| `PUSH_VAPID_PUBLIC_KEY` | Public VAPID key used by browser subscription flow. |
-| `PUSH_VAPID_PRIVATE_KEY` | Private VAPID key used only server-side for push delivery. |
+| `PUSH_VAPID_SUBJECT` | Required when push is enabled. Use `mailto:...` or public `https://...` app URL. |
+| `PUSH_VAPID_PUBLIC_KEY` | Required when push is enabled. Public key used by browser subscription flow. |
+| `PUSH_VAPID_PRIVATE_KEY` | Required secret when push is enabled. Private key used only server-side for push delivery. |
 | `PUSH_DEFAULT_ICON_PATH` | Default push icon path. Default `/favicon.ico`. |
 | `PUSH_DEFAULT_BADGE_PATH` | Default push badge path. Default `/favicon.ico`. |
 | `PUSH_DEFAULT_CLICK_PATH` | Default push click target path. Default `/app/`. |
@@ -77,10 +83,11 @@ Setup:
 
 ```env
 ISMENOS_ADMIN_USERNAME=admin
-ISMENOS_ADMIN_PASSWORD=change-me-long-password
+ISMENOS_ADMIN_PASSWORD=replace-with-long-admin-password
 ```
 
 First successful login bootstraps admin from env only when database has no admin yet. No default password exists.
+Container startup fails if `ISMENOS_ADMIN_USERNAME` is empty or both admin password env vars are empty.
 
 Security model:
 
@@ -187,6 +194,8 @@ PUSH_VAPID_SUBJECT=https://water.example.com
 PUSH_VAPID_PUBLIC_KEY=...
 PUSH_VAPID_PRIVATE_KEY=...
 ```
+
+If push is enabled without complete VAPID config, container startup fails early.
 
 Browser push flow:
 

@@ -1,6 +1,36 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+require_env() {
+  local name="$1"
+
+  if [[ -z "${!name:-}" ]]; then
+    echo "ISMENOS startup error: required environment variable '${name}' is missing or empty." >&2
+    exit 1
+  fi
+}
+
+require_any_env() {
+  local first="$1"
+  local second="$2"
+
+  if [[ -z "${!first:-}" && -z "${!second:-}" ]]; then
+    echo "ISMENOS startup error: set either '${first}' or '${second}'." >&2
+    exit 1
+  fi
+}
+
+require_env "CI_ENCRYPTION_KEY"
+require_env "MARIADB_PASSWORD"
+require_env "ISMENOS_ADMIN_USERNAME"
+require_any_env "ISMENOS_ADMIN_PASSWORD" "ISMENOS_ADMIN_PASSWORD_HASH"
+
+if [[ "${PUSH_NOTIFICATIONS_ENABLED:-false}" == "true" ]]; then
+  require_env "PUSH_VAPID_SUBJECT"
+  require_env "PUSH_VAPID_PUBLIC_KEY"
+  require_env "PUSH_VAPID_PRIVATE_KEY"
+fi
+
 mkdir -p \
   /var/www/html/writable/cache \
   /var/www/html/writable/debugbar \

@@ -6,18 +6,34 @@ Set environment:
 
 ```env
 APP_BASE_URL=https://water.example.com
-MARIADB_ROOT_PASSWORD=change-me
-MARIADB_PASSWORD=change-me
-CI_ENCRYPTION_KEY=replace-with-random-key
+MARIADB_ROOT_PASSWORD=replace-with-long-random-root-password
+MARIADB_PASSWORD=replace-with-long-random-app-db-password
+CI_ENCRYPTION_KEY=replace-with-generated-encryption-key
 ISMENOS_ADMIN_USERNAME=admin
-ISMENOS_ADMIN_PASSWORD=change-me-long-password
+ISMENOS_ADMIN_PASSWORD=replace-with-long-admin-password
 ```
+
+Required before startup:
+
+- `MARIADB_ROOT_PASSWORD`
+- `MARIADB_PASSWORD`
+- `CI_ENCRYPTION_KEY`
+- `ISMENOS_ADMIN_USERNAME`
+- `ISMENOS_ADMIN_PASSWORD` or `ISMENOS_ADMIN_PASSWORD_HASH`
+
+Also required when browser push is enabled:
+
+- `PUSH_VAPID_SUBJECT`
+- `PUSH_VAPID_PUBLIC_KEY`
+- `PUSH_VAPID_PRIVATE_KEY`
+
+Compose now fails fast when required secrets are missing. Do not treat placeholder values in `.env.example` as safe.
 
 Start:
 
 ```sh
 docker compose build
-docker compose up -d db
+docker compose up -d db apprise
 docker compose run --rm app php spark migrate --all
 docker compose up -d
 ```
@@ -25,6 +41,12 @@ docker compose up -d
 Open `APP_BASE_URL`.
 
 Then sign in at `APP_BASE_URL/login`. If no admin exists yet, app bootstraps first single-admin account from env.
+
+Generate encryption key:
+
+```sh
+docker compose run --rm app php spark key:generate --show
+```
 
 ## Services
 
@@ -170,6 +192,7 @@ Example every 15 minutes:
 - Use HTTPS at the reverse proxy.
 - Keep session cookies secure.
 - Set strong database passwords and encryption key.
+- Required secrets missing from Compose env now stop container startup early.
 - Set `ISMENOS_ADMIN_USERNAME` and `ISMENOS_ADMIN_PASSWORD` or `ISMENOS_ADMIN_PASSWORD_HASH`.
 - `NOTIFICATIONS_ENABLED` and `APPRISE_API_URL` control only Apprise transport.
 - Browser push is separate. It also needs VAPID env plus browser subscription from Settings.
