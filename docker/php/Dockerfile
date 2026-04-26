@@ -99,6 +99,7 @@ FROM base AS app
 
 COPY --from=vendor /build/vendor ./vendor
 COPY --from=frontend /build/frontend/dist ./public/app
+COPY --from=frontend /build/frontend/public/service-worker.js ./public/service-worker.js
 COPY app ./app
 COPY public ./public
 COPY system ./system

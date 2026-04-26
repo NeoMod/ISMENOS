@@ -354,7 +354,7 @@ function updatePushSupportState() {
 }
 
 function serviceWorkerPath() {
-  return import.meta.env.PROD ? '/app/sw.js' : '/sw.js';
+  return '/service-worker.js';
 }
 
 function serviceWorkerScope() {
@@ -380,10 +380,16 @@ async function registerPushServiceWorker() {
     throw new Error('Browser does not support push notifications.');
   }
 
-  const registration = await navigator.serviceWorker.register(serviceWorkerPath(), {
-    scope: serviceWorkerScope(),
-  });
-  await navigator.serviceWorker.ready;
+  let registration: ServiceWorkerRegistration;
+
+  try {
+    registration = await navigator.serviceWorker.register(serviceWorkerPath(), {
+      scope: serviceWorkerScope(),
+    });
+    await navigator.serviceWorker.ready;
+  } catch {
+    throw new Error('Service worker not available.');
+  }
 
   return registration;
 }

@@ -6,6 +6,8 @@ createApp(App).mount('#app');
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/app/sw.js').catch(() => undefined);
+    navigator.serviceWorker.register('/service-worker.js', {
+      scope: '/app/',
+    }).catch(() => undefined);
   });
 }

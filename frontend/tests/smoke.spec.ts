@@ -273,6 +273,14 @@ test('nfc page visible from settings', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Create NFC tag' })).toBeVisible();
 });
 
+test('service worker file is public and served', async ({ page }) => {
+  const response = await page.request.get('/service-worker.js');
+
+  expect(response.ok()).toBeTruthy();
+  expect(response.headers()['content-type']).toContain('javascript');
+  await expect.poll(async () => response.text()).toContain("const CACHE = 'ismenos-v1';");
+});
+
 test('unauthenticated api response redirects to login', async ({ page }) => {
   await page.route('**/login', async (route) => {
     await route.fulfill({
