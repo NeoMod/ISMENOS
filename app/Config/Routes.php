@@ -7,10 +7,14 @@ use CodeIgniter\Router\RouteCollection;
  */
 $routes->get('/', 'Home::index');
 $routes->get('/health', 'Health::index');
+$routes->get('/login', 'AuthController::loginForm');
+$routes->post('/login', 'AuthController::login');
+$routes->get('/logout', 'AuthController::logout');
+$routes->get('/app', 'AppShellController::index', ['filter' => 'authSession']);
 $routes->get('/s/(:segment)', 'NfcController::scan/$1', ['filter' => 'rateLimit:nfc-scan,30,60']);
 
-$routes->group('api', static function ($routes) {
-    $writeFilter = ['filter' => 'rateLimit:api-write,120,60'];
+$routes->group('api', ['filter' => 'authSession'], static function ($routes) {
+    $writeFilter = ['filter' => 'authSession,apiCsrf,rateLimit:api-write,120,60'];
 
     $routes->get('me', 'Api\ProfileController::show');
     $routes->patch('me', 'Api\ProfileController::update', $writeFilter);

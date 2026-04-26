@@ -11,6 +11,9 @@ class CreateIsmenosSchema extends Migration
         $this->forge->addField([
             'id'              => ['type' => 'INT', 'unsigned' => true, 'auto_increment' => true],
             'display_name'    => ['type' => 'VARCHAR', 'constraint' => 120, 'default' => 'Ismenos User'],
+            'login_name'      => ['type' => 'VARCHAR', 'constraint' => 120, 'null' => true],
+            'password_hash'   => ['type' => 'VARCHAR', 'constraint' => 255, 'null' => true],
+            'is_admin'        => ['type' => 'TINYINT', 'constraint' => 1, 'default' => 0],
             'timezone'        => ['type' => 'VARCHAR', 'constraint' => 64, 'default' => 'UTC'],
             'daily_target_ml' => ['type' => 'INT', 'unsigned' => true, 'default' => 2000],
             'preferred_unit'  => ['type' => 'VARCHAR', 'constraint' => 8, 'default' => 'ml'],
@@ -19,6 +22,7 @@ class CreateIsmenosSchema extends Migration
             'updated_at'      => ['type' => 'DATETIME', 'null' => true],
         ]);
         $this->forge->addKey('id', true);
+        $this->forge->addUniqueKey('login_name', 'unique_login_name');
         $this->forge->createTable('users');
 
         $this->forge->addField([

@@ -9,6 +9,8 @@ APP_BASE_URL=https://water.example.com
 MARIADB_ROOT_PASSWORD=change-me
 MARIADB_PASSWORD=change-me
 CI_ENCRYPTION_KEY=replace-with-random-key
+ISMENOS_ADMIN_USERNAME=admin
+ISMENOS_ADMIN_PASSWORD=change-me-long-password
 ```
 
 Start:
@@ -21,6 +23,8 @@ docker compose up -d
 ```
 
 Open `APP_BASE_URL`.
+
+Then sign in at `/login`. If no admin exists yet, app bootstraps first single-admin account from env.
 
 ## Services
 
@@ -42,6 +46,8 @@ location / {
 ```
 
 Set `APP_BASE_URL` to the public HTTPS URL.
+
+Reverse proxy is still recommended for TLS and optional outer access control, but admin UI/API no longer rely on proxy-only protection.
 
 ## Dev Container
 
@@ -164,5 +170,8 @@ Example every 15 minutes:
 - Use HTTPS at the reverse proxy.
 - Keep session cookies secure.
 - Set strong database passwords and encryption key.
+- Set `ISMENOS_ADMIN_USERNAME` and `ISMENOS_ADMIN_PASSWORD` or `ISMENOS_ADMIN_PASSWORD_HASH`.
+- `/app` and `/api/*` require admin login.
+- `/health` and `/s/{token}` stay public.
 - API writes and NFC scans use rate limit filters.
-- Add authentication before exposing to untrusted users.
+- NFC scan pages stay public and intentionally minimal. They do not expose protected admin APIs.

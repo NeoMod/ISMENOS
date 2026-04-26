@@ -21,6 +21,9 @@ Options -Indexes
 	RewriteCond %{REQUEST_URI} (.+)/$
 	RewriteRule ^ %1 [L,R=301]
 
+	# Route frontend shell through CodeIgniter so session auth can protect /app.
+	RewriteRule ^app/?$ index.php/app [L,NC,QSA]
+
 	# Rewrite "www.example.com -> example.com"
 	RewriteCond %{HTTPS} !=on
 	RewriteCond %{HTTP_HOST} ^www\.(.+)$ [NC]

@@ -20,7 +20,9 @@ final class ExportApiFlowTest extends CIUnitTestCase
     {
         $eventId = $this->createIntakeEvent();
 
-        $result = $this->call('GET', 'api/export.json?start=2026-04-26&end=2026-04-26');
+        $result = $this
+            ->withSession($this->authSession())
+            ->call('GET', 'api/export.json?start=2026-04-26&end=2026-04-26');
 
         $result->assertStatus(200);
         $result->assertHeader('Content-Type', 'application/json; charset=UTF-8');
@@ -47,7 +49,9 @@ final class ExportApiFlowTest extends CIUnitTestCase
     {
         $eventId = $this->createIntakeEvent();
 
-        $result = $this->call('GET', 'api/export.csv?start=2026-04-26&end=2026-04-26');
+        $result = $this
+            ->withSession($this->authSession())
+            ->call('GET', 'api/export.csv?start=2026-04-26&end=2026-04-26');
 
         $result->assertStatus(200);
         $result->assertHeader('Content-Type', 'text/csv; charset=UTF-8');
@@ -71,6 +75,8 @@ final class ExportApiFlowTest extends CIUnitTestCase
         ];
 
         $create = $this
+            ->withSession($this->authSession())
+            ->withHeaders($this->csrfHeaders())
             ->withBody(json_encode($payload), 'application/json')
             ->call('POST', 'api/intake');
 
@@ -79,5 +85,26 @@ final class ExportApiFlowTest extends CIUnitTestCase
         $this->assertIsArray($json);
 
         return (int) ($json['data']['event']['id'] ?? 0);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function authSession(): array
+    {
+        return [
+            'ismenos_auth_user_id' => 1,
+            'ismenos_auth_is_admin' => true,
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function csrfHeaders(): array
+    {
+        return [
+            csrf_header() => csrf_hash(),
+        ];
     }
 }

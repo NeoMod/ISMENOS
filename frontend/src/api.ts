@@ -98,15 +98,46 @@ export type PushSubscriptionItem = {
 
 type Envelope<T> = { ok: true; data: T } | { ok: false; error: { code: string; message: string } };
 
+function csrfMeta(name: string): string | null {
+  return document.querySelector<HTMLMetaElement>(`meta[name="${name}"]`)?.content ?? null;
+}
+
+function readCookie(name: string): string | null {
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const match = document.cookie.match(new RegExp(`(?:^|; )${escaped}=([^;]*)`));
+
+  return match ? decodeURIComponent(match[1]) : null;
+}
+
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const method = (options.method ?? 'GET').toUpperCase();
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+    ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+    ...(options.headers as Record<string, string> | undefined),
+  };
+
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(method)) {
+    const csrfHeader = csrfMeta('ismenos-csrf-header');
+    const csrfCookie = csrfMeta('ismenos-csrf-cookie');
+    const csrfToken = csrfCookie ? readCookie(csrfCookie) : null;
+
+    if (csrfHeader && csrfToken) {
+      headers[csrfHeader] = csrfToken;
+    }
+  }
+
   const response = await fetch(path, {
-    headers: {
-      Accept: 'application/json',
-      ...(options.body ? { 'Content-Type': 'application/json' } : {}),
-      ...options.headers,
-    },
+    credentials: 'same-origin',
+    headers,
     ...options,
   });
+
+  if (response.status === 401) {
+    window.location.assign('/login');
+    throw new Error('Authentication required.');
+  }
+
   const payload = (await response.json()) as Envelope<T>;
 
   if (!response.ok || !payload.ok) {

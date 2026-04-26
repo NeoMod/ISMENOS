@@ -12,6 +12,9 @@ class UserModel extends Model
     protected $useTimestamps = true;
     protected $allowedFields = [
         'display_name',
+        'login_name',
+        'password_hash',
+        'is_admin',
         'timezone',
         'daily_target_ml',
         'preferred_unit',

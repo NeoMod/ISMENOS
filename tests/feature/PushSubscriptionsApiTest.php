@@ -33,7 +33,9 @@ final class PushSubscriptionsApiTest extends CIUnitTestCase
         putenv('PUSH_VAPID_PRIVATE_KEY=test-private-key');
         putenv('PUSH_VAPID_SUBJECT=https://water.example.test');
 
-        $result = $this->call('GET', 'api/push/config');
+        $result = $this
+            ->withSession($this->authSession())
+            ->call('GET', 'api/push/config');
 
         $result->assertStatus(200);
         $result->assertJSONFragment([
@@ -56,6 +58,8 @@ final class PushSubscriptionsApiTest extends CIUnitTestCase
         ];
 
         $create = $this
+            ->withSession($this->authSession())
+            ->withHeaders($this->csrfHeaders())
             ->withBody(json_encode($payload), 'application/json')
             ->call('POST', 'api/push-subscriptions');
 
@@ -69,7 +73,9 @@ final class PushSubscriptionsApiTest extends CIUnitTestCase
             'endpoint' => 'https://push.example.test/sub/1',
         ]);
 
-        $index = $this->call('GET', 'api/push-subscriptions');
+        $index = $this
+            ->withSession($this->authSession())
+            ->call('GET', 'api/push-subscriptions');
         $index->assertStatus(200);
         $indexJson = json_decode((string) $index->getJSON(), true);
         $this->assertIsArray($indexJson);
@@ -82,7 +88,10 @@ final class PushSubscriptionsApiTest extends CIUnitTestCase
             ->get()
             ->getRowArray();
 
-        $delete = $this->call('DELETE', 'api/push-subscriptions/' . (int) $row['id']);
+        $delete = $this
+            ->withSession($this->authSession())
+            ->withHeaders($this->csrfHeaders())
+            ->call('DELETE', 'api/push-subscriptions/' . (int) $row['id']);
         $delete->assertStatus(200);
         $deleteJson = json_decode((string) $delete->getJSON(), true);
         $this->assertIsArray($deleteJson);
@@ -92,5 +101,26 @@ final class PushSubscriptionsApiTest extends CIUnitTestCase
             'id' => (int) $row['id'],
             'deleted_at' => null,
         ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function authSession(): array
+    {
+        return [
+            'ismenos_auth_user_id' => 1,
+            'ismenos_auth_is_admin' => true,
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function csrfHeaders(): array
+    {
+        return [
+            csrf_header() => csrf_hash(),
+        ];
     }
 }

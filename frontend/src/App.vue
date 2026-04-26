@@ -614,6 +614,9 @@ onMounted(() => {
                 <Save class="h-5 w-5" />
                 Save
               </button>
+              <a class="tap flex w-full items-center justify-center gap-2 rounded-lg border border-slate-300 px-4 font-bold dark:border-slate-700" href="/logout">
+                Log out
+              </a>
             </div>
           </div>
 

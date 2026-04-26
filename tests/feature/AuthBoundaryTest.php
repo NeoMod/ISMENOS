@@ -1,0 +1,150 @@
+<?php
+
+use App\Services\NfcService;
+use CodeIgniter\Test\CIUnitTestCase;
+use CodeIgniter\Test\DatabaseTestTrait;
+use CodeIgniter\Test\FeatureTestTrait;
+
+/**
+ * @internal
+ */
+final class AuthBoundaryTest extends CIUnitTestCase
+{
+    use FeatureTestTrait;
+    use DatabaseTestTrait;
+
+    protected $namespace = 'App';
+    protected $basePath = APPPATH . 'Database';
+    protected $seed = '';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        putenv('ISMENOS_ADMIN_USERNAME=admin');
+        putenv('ISMENOS_ADMIN_PASSWORD=secret-pass');
+        putenv('ISMENOS_ADMIN_PASSWORD_HASH');
+    }
+
+    protected function tearDown(): void
+    {
+        putenv('ISMENOS_ADMIN_USERNAME');
+        putenv('ISMENOS_ADMIN_PASSWORD');
+        putenv('ISMENOS_ADMIN_PASSWORD_HASH');
+        parent::tearDown();
+    }
+
+    public function testAppRequiresLogin(): void
+    {
+        $result = $this->call('GET', 'app');
+
+        $result->assertRedirectTo('/login');
+    }
+
+    public function testApiMeRequiresLogin(): void
+    {
+        $result = $this->call('GET', 'api/me');
+
+        $result->assertStatus(401);
+        $result->assertJSONFragment([
+            'ok' => false,
+            'error' => [
+                'code' => 'unauthenticated',
+            ],
+        ]);
+    }
+
+    public function testLoginSucceedsWithValidAdminCredentials(): void
+    {
+        $result = $this
+            ->withHeaders($this->csrfHeaders())
+            ->call('POST', 'login', [
+                'login_name' => 'admin',
+                'password' => 'secret-pass',
+            ]);
+
+        $result->assertRedirectTo('/app');
+        $this->assertSame(1, session('ismenos_auth_user_id'));
+        $this->assertTrue(session('ismenos_auth_is_admin'));
+        $this->seeInDatabase('users', [
+            'id' => 1,
+            'login_name' => 'admin',
+            'is_admin' => 1,
+        ]);
+    }
+
+    public function testLogoutBlocksAccessAgain(): void
+    {
+        $logout = $this
+            ->withSession($this->authSession())
+            ->call('GET', 'logout');
+
+        $logout->assertRedirectTo('/login');
+        $this->assertNull(session('ismenos_auth_user_id'));
+
+        $api = $this->call('GET', 'api/me');
+        $api->assertStatus(401);
+    }
+
+    public function testProtectedApiReturns401JsonWhenUnauthenticated(): void
+    {
+        $result = $this
+            ->withHeaders($this->csrfHeaders())
+            ->withBody(json_encode(['volume_ml' => 250]), 'application/json')
+            ->call('POST', 'api/intake');
+
+        $result->assertStatus(401);
+        $result->assertJSONFragment([
+            'ok' => false,
+            'error' => [
+                'code' => 'unauthenticated',
+            ],
+        ]);
+    }
+
+    public function testExportRequiresLogin(): void
+    {
+        $result = $this->call('GET', 'api/export.json');
+
+        $result->assertStatus(401);
+    }
+
+    public function testPublicNfcRouteStillWorksWithoutLoginAndDoesNotExposeProtectedUndoApi(): void
+    {
+        $tag = (new NfcService())->create(1, [
+            'label' => 'Desk glass',
+            'mode' => 'confirmation_page',
+            'action_type' => 'log_intake',
+            'volume_ml' => 250,
+            'drink_type_id' => 1,
+        ]);
+
+        $result = $this->call('GET', 's/' . (string) ($tag['token'] ?? 'missing'));
+
+        $result->assertStatus(200);
+        $body = (string) $result->getBody();
+        $this->assertStringContainsString('Logged', $body);
+        $this->assertStringNotContainsString('/api/intake/', $body);
+        $this->assertStringNotContainsString('Undo', $body);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function authSession(): array
+    {
+        return [
+            'ismenos_auth_user_id' => 1,
+            'ismenos_auth_is_admin' => true,
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function csrfHeaders(): array
+    {
+        return [
+            csrf_header() => csrf_hash(),
+        ];
+    }
+}

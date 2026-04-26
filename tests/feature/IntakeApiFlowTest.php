@@ -26,6 +26,8 @@ final class IntakeApiFlowTest extends CIUnitTestCase
         ];
 
         $create = $this
+            ->withSession($this->authSession())
+            ->withHeaders($this->csrfHeaders())
             ->withBody(json_encode($payload), 'application/json')
             ->call('POST', 'api/intake');
 
@@ -49,7 +51,10 @@ final class IntakeApiFlowTest extends CIUnitTestCase
             'source' => 'manual',
         ]);
 
-        $undo = $this->call('POST', 'api/intake/' . $eventId . '/undo');
+        $undo = $this
+            ->withSession($this->authSession())
+            ->withHeaders($this->csrfHeaders())
+            ->call('POST', 'api/intake/' . $eventId . '/undo');
 
         $undo->assertStatus(200);
         $undoJson = json_decode((string) $undo->getJSON(), true);
@@ -76,7 +81,9 @@ final class IntakeApiFlowTest extends CIUnitTestCase
         $this->assertIsArray($original);
         $this->assertNotEmpty($original['undone_at'] ?? null);
 
-        $history = $this->call('GET', 'api/history?start=2026-04-26&end=2026-04-26');
+        $history = $this
+            ->withSession($this->authSession())
+            ->call('GET', 'api/history?start=2026-04-26&end=2026-04-26');
 
         $history->assertStatus(200);
         $historyJson = json_decode((string) $history->getJSON(), true);
@@ -90,5 +97,26 @@ final class IntakeApiFlowTest extends CIUnitTestCase
         $this->assertSame(0, $data['days'][0]['event_count'] ?? null);
         $this->assertSame(0, $data['days'][0]['volume_ml'] ?? null);
         $this->assertSame(0, $data['days'][0]['effective_volume_ml'] ?? null);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function authSession(): array
+    {
+        return [
+            'ismenos_auth_user_id' => 1,
+            'ismenos_auth_is_admin' => true,
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function csrfHeaders(): array
+    {
+        return [
+            csrf_header() => csrf_hash(),
+        ];
     }
 }

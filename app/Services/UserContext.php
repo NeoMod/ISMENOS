@@ -3,27 +3,26 @@
 namespace App\Services;
 
 use App\Models\UserModel;
+use RuntimeException;
 
 class UserContext
 {
     public function currentUser(): array
     {
         $model = new UserModel();
-        $user = $model->orderBy('id', 'ASC')->first();
+        $userId = (int) session(AuthService::SESSION_USER_ID);
+        $isAdmin = session(AuthService::SESSION_IS_ADMIN) === true;
 
-        if ($user !== null) {
-            return $user;
+        if ($userId < 1 || ! $isAdmin) {
+            throw new RuntimeException('Authentication required.');
         }
 
-        $id = $model->insert([
-            'display_name'    => 'Ismenos User',
-            'timezone'        => 'UTC',
-            'daily_target_ml' => 2000,
-            'preferred_unit'  => 'ml',
-            'theme'           => 'system',
-        ], true);
+        $user = $model->find($userId);
+        if ($user === null) {
+            throw new RuntimeException('Authenticated user not found.');
+        }
 
-        return $model->find($id);
+        return $user;
     }
 
     public function currentUserId(): int

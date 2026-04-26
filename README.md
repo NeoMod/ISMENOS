@@ -18,6 +18,8 @@ Self-hosted, Android-friendly, NFC-first water intake tracker.
    - `MARIADB_ROOT_PASSWORD`
    - `MARIADB_PASSWORD`
    - `CI_ENCRYPTION_KEY`
+   - `ISMENOS_ADMIN_USERNAME`
+   - `ISMENOS_ADMIN_PASSWORD` or `ISMENOS_ADMIN_PASSWORD_HASH`
 3. Build and start:
    ```sh
    docker compose build
@@ -25,7 +27,7 @@ Self-hosted, Android-friendly, NFC-first water intake tracker.
    docker compose run --rm app php spark migrate --all
    docker compose up -d
    ```
-4. Open `APP_BASE_URL`.
+4. Open `APP_BASE_URL/login`.
 
 The public entrypoint remains `public/index.php`. The PWA is built into `/public/app` in the container and served at `/app/`.
 
@@ -54,6 +56,9 @@ The production stack uses one Apache/PHP app container plus MariaDB and Apprise.
 | `PUSH_TTL` | Push TTL in seconds. Default `300`. |
 | `PUSH_URGENCY` | Push urgency. One of `very-low`, `low`, `normal`, `high`. |
 | `CI_ENCRYPTION_KEY` | CodeIgniter encryption key. Change before deploy. |
+| `ISMENOS_ADMIN_USERNAME` | Initial single-admin login name used only if no admin exists in database yet. |
+| `ISMENOS_ADMIN_PASSWORD` | Initial single-admin password. Do not commit. Optional if password hash is provided instead. |
+| `ISMENOS_ADMIN_PASSWORD_HASH` | Optional pre-hashed admin password. Preferred over plain password env. |
 
 Do not hard-code domains in NFC tags or code. Generate links from `APP_BASE_URL`.
 
@@ -136,15 +141,7 @@ NFC URLs are always short:
 /s/{token}
 ```
 
-The token maps server-side to an NFC action. The database stores only `sha256` token hashes, never raw tokens. Create a tag in the PWA settings screen or with:
-
-```sh
-curl -X POST "$APP_BASE_URL/api/nfc-tags" \
-  -H "Content-Type: application/json" \
-  -d '{"label":"Desk glass","mode":"confirmation_page","volume_ml":250}'
-```
-
-Write the returned `short_url` to the NFC tag. It is shown only at creation.
+The token maps server-side to an NFC action. The database stores only `sha256` token hashes, never raw tokens. Create tags from logged-in settings UI or another authenticated admin session. Write returned `short_url` to NFC tag. It is shown only at creation.
 
 Supported modes:
 
@@ -154,6 +151,26 @@ Supported modes:
 - `custom_url_redirect`
 
 Use `action_type=undo_last` for a dedicated undo NFC tag.
+
+`/s/{token}` stays public for frictionless NFC scans. Admin UI, exports, settings, tag management, and `/api/*` require single-admin session login.
+
+## Admin Login
+
+ISMENOS now uses one simple admin session for beta-safe protection.
+
+Setup:
+
+```env
+ISMENOS_ADMIN_USERNAME=admin
+ISMENOS_ADMIN_PASSWORD=change-me-long-password
+```
+
+Then open `/login` and sign in. If no admin exists yet, ISMENOS bootstraps first admin from env without creating any default password. After login, `/app` and `/api/*` are protected. Public routes remain:
+
+- `/health`
+- `/s/{token}`
+
+Reverse proxy in front of app is still recommended for TLS and optional outer access control, but app no longer depends on proxy-only protection for admin surface.
 
 ## Backups
 
