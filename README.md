@@ -180,6 +180,8 @@ NOTIFICATIONS_ENABLED=true
 APPRISE_API_URL=http://apprise:8000
 ```
 
+Compose already wires these env vars into `app`. Turn notifications on with `NOTIFICATIONS_ENABLED=true`. Keep `APPRISE_API_URL=http://apprise:8000` for default in-stack Apprise container, or point it at another reachable Apprise API.
+
 Example target URLs stored in `notification_targets.service_url`:
 
 ```text
@@ -187,6 +189,12 @@ tgram://BOT_TOKEN/CHAT_ID
 ntfy://ntfy.sh/my-topic
 gotify://gotify.example.com/TOKEN
 mailto://user:pass@mail.example.com?smtp=mail.example.com&to=me@example.com
+```
+
+Placeholder example for manual smoke testing only:
+
+```text
+ntfy://ntfy.example.com/your-placeholder-topic
 ```
 
 Daily summary rules live in `notification_rules` and are user-enabled.
@@ -204,6 +212,25 @@ Run command:
 ```sh
 docker compose exec app php spark ismenos:daily-summary
 ```
+
+Optional real Apprise smoke test is skipped by default and is not part of normal CI/unit coverage. Enable only when you want one real notification send:
+
+```env
+APPRISE_INTEGRATION_TESTS=true
+APPRISE_TEST_TARGET=ntfy://ntfy.example.com/your-placeholder-topic
+```
+
+Then run:
+
+```sh
+composer test:apprise-smoke
+```
+
+Behavior:
+
+- `APPRISE_INTEGRATION_TESTS` not true: prints `Apprise smoke test skipped` and exits 0
+- enabled but missing `APPRISE_API_URL` or `APPRISE_TEST_TARGET`: fails clearly
+- enabled with valid env: sends one real notification through Apprise API
 
 ## Browser Push
 

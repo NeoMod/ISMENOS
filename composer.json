@@ -67,6 +67,7 @@
     },
     "scripts": {
         "test": "XDEBUG_MODE=off phpunit --no-coverage",
-        "test:coverage": "XDEBUG_MODE=coverage phpunit"
+        "test:coverage": "XDEBUG_MODE=coverage phpunit",
+        "test:apprise-smoke": "@php tests/bin/apprise-smoke.php"
     }
 }

@@ -34,6 +34,8 @@ docker compose -f docker-compose.dev.yml run --rm --no-deps app bash -lc 'find a
 docker compose -f docker-compose.dev.yml run --rm --no-deps app ./vendor/bin/phpunit
 ```
 
+Normal CI and local default test runs do not send real Apprise notifications.
+
 ## Frontend Typecheck
 
 ```sh
@@ -74,6 +76,22 @@ docker compose -f docker-compose.dev.yml up -d db
 docker compose -f docker-compose.dev.yml run --rm app php spark migrate --all
 docker compose -f docker-compose.dev.yml run --rm app php spark migrate:status
 ```
+
+## Optional Apprise Smoke Test
+
+Skipped by default. Runs only when `APPRISE_INTEGRATION_TESTS=true`.
+
+```sh
+docker compose -f docker-compose.dev.yml up -d apprise
+docker compose -f docker-compose.dev.yml run --rm \
+  -e NOTIFICATIONS_ENABLED=true \
+  -e APPRISE_INTEGRATION_TESTS=true \
+  -e APPRISE_API_URL=http://apprise:8000 \
+  -e APPRISE_TEST_TARGET='ntfy://ntfy.example.com/your-placeholder-topic' \
+  app composer test:apprise-smoke
+```
+
+If not enabled, command prints `Apprise smoke test skipped` and exits 0.
 
 Migrations are explicit. Compose does not run them automatically.
 
