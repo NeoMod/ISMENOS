@@ -1,14 +1,22 @@
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
 import vue from '@vitejs/plugin-vue';
 
-export default defineConfig({
-  base: '/app/',
-  plugins: [vue()],
-  server: {
-    port: 5173,
-    proxy: {
-      '/api': 'http://localhost:8080',
-      '/s': 'http://localhost:8080',
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, process.cwd(), '');
+  const proxyTarget = env.VITE_API_PROXY_TARGET || 'http://localhost:8080';
+
+  return {
+    base: '/app/',
+    plugins: [vue()],
+    server: {
+      port: 5173,
+      proxy: {
+        '/api': proxyTarget,
+        '/s': proxyTarget,
+        '/login': proxyTarget,
+        '/logout': proxyTarget,
+        '/health': proxyTarget,
+      },
     },
-  },
+  };
 });

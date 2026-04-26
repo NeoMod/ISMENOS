@@ -24,7 +24,7 @@ docker compose up -d
 
 Open `APP_BASE_URL`.
 
-Then sign in at `/login`. If no admin exists yet, app bootstraps first single-admin account from env.
+Then sign in at `APP_BASE_URL/login`. If no admin exists yet, app bootstraps first single-admin account from env.
 
 ## Services
 
@@ -171,7 +171,10 @@ Example every 15 minutes:
 - Keep session cookies secure.
 - Set strong database passwords and encryption key.
 - Set `ISMENOS_ADMIN_USERNAME` and `ISMENOS_ADMIN_PASSWORD` or `ISMENOS_ADMIN_PASSWORD_HASH`.
+- `NOTIFICATIONS_ENABLED` and `APPRISE_API_URL` control only Apprise transport.
+- Browser push is separate. It also needs VAPID env plus browser subscription from Settings.
 - `/app` and `/api/*` require admin login.
 - `/health` and `/s/{token}` stay public.
 - API writes and NFC scans use rate limit filters.
+- API writes also require CSRF protection.
 - NFC scan pages stay public and intentionally minimal. They do not expose protected admin APIs.

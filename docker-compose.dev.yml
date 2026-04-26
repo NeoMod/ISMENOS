@@ -1,65 +1,44 @@
 services:
   app:
     build:
-      context: .
-      dockerfile: docker/php/Dockerfile
       target: dev
-    ports:
-      - "${ISMENOS_HTTP_PORT:-8080}:80"
     environment:
       CI_ENVIRONMENT: development
-      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:8080}
-      NFC_TOKEN_BYTES: ${NFC_TOKEN_BYTES:-12}
-      NOTIFICATIONS_ENABLED: ${NOTIFICATIONS_ENABLED:-false}
-      APPRISE_API_URL: ${APPRISE_API_URL:-http://apprise:8000}
-      encryption.key: ${CI_ENCRYPTION_KEY:-dev-change-me}
-      database.default.hostname: db
-      database.default.database: ${MARIADB_DATABASE:-ismenos}
-      database.default.username: ${MARIADB_USER:-ismenos}
-      database.default.password: ${MARIADB_PASSWORD:-change-me}
-      database.default.DBDriver: MySQLi
-      database.default.port: 3306
     volumes:
       - ./:/var/www/html
       - ismenos-dev-writable:/var/www/html/writable
-    depends_on:
-      db:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://localhost/health || exit 1"]
-      interval: 30s
-      timeout: 5s
-      retries: 5
-      start_period: 20s
-    restart: unless-stopped
 
   db:
-    image: mariadb:11.4
-    environment:
-      MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD:-change-me-root}
-      MARIADB_DATABASE: ${MARIADB_DATABASE:-ismenos}
-      MARIADB_USER: ${MARIADB_USER:-ismenos}
-      MARIADB_PASSWORD: ${MARIADB_PASSWORD:-change-me}
-    command:
-      - --character-set-server=utf8mb4
-      - --collation-server=utf8mb4_unicode_ci
     volumes:
       - ismenos-dev-db:/var/lib/mysql
-    healthcheck:
-      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-    restart: unless-stopped
 
   apprise:
-    image: lscr.io/linuxserver/apprise-api:latest
+    volumes:
+      - ismenos-dev-apprise:/config
+
+  frontend:
+    profiles: ["frontend"]
+    build:
+      context: .
+      dockerfile: docker/php/Dockerfile
+      target: dev
+    working_dir: /var/www/html
     environment:
-      PUID: 1000
-      PGID: 1000
-      TZ: ${TZ:-UTC}
+      VITE_API_PROXY_TARGET: ${VITE_API_PROXY_TARGET:-http://app}
+      CHOKIDAR_USEPOLLING: ${CHOKIDAR_USEPOLLING:-true}
+    command: bash -lc "npm --prefix frontend install && npm --prefix frontend run dev -- --host 0.0.0.0 --port 5173"
+    ports:
+      - "${ISMENOS_FRONTEND_PORT:-5173}:5173"
+    volumes:
+      - ./:/var/www/html
+      - ismenos-frontend-node-modules:/var/www/html/frontend/node_modules
+    depends_on:
+      app:
+        condition: service_healthy
     restart: unless-stopped
 
 volumes:
   ismenos-dev-db:
   ismenos-dev-writable:
+  ismenos-dev-apprise:
+  ismenos-frontend-node-modules:

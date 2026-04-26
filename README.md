@@ -8,12 +8,14 @@ Self-hosted, Android-friendly, NFC-first water intake tracker.
 - MariaDB
 - Vue 3, TypeScript, Tailwind CSS, ECharts in `frontend/`
 - Docker Compose
-- Apprise notification backend
+- Apprise notifications
 
-## Quick Deploy
+## Quick Start
+
+Production deploy uses [`docker-compose.yml`](docker-compose.yml).
 
 1. Copy `.env.example` to `.env`.
-2. Set strong secrets:
+2. Set at minimum:
    - `APP_BASE_URL=https://water.example.com`
    - `MARIADB_ROOT_PASSWORD`
    - `MARIADB_PASSWORD`
@@ -23,48 +25,73 @@ Self-hosted, Android-friendly, NFC-first water intake tracker.
 3. Build and start:
    ```sh
    docker compose build
-   docker compose up -d db
+   docker compose up -d db apprise
    docker compose run --rm app php spark migrate --all
    docker compose up -d
    ```
-4. Open `APP_BASE_URL/login`.
+4. Open `APP_BASE_URL/login` and sign in.
 
-The public entrypoint remains `public/index.php`. The PWA is built into `/public/app` in the container and served at `/app/`.
+Production stack contains:
 
-The production stack uses one Apache/PHP app container plus MariaDB and Apprise. Put your existing external reverse proxy in front of the app port.
+- `app`: Apache + PHP CodeIgniter app, public entrypoint kept at `public/index.php`
+- `db`: MariaDB 11.4
+- `apprise`: Apprise API for outbound notification targets
+
+Frontend is built into `public/app` in container, then served through CodeIgniter app shell at `/app/`.
 
 ## Environment
 
 | Variable | Purpose |
 | --- | --- |
-| `APP_BASE_URL` | Canonical public URL used for generated links, including NFC links. |
+| `APP_BASE_URL` | Canonical public URL for generated links, including NFC links. |
 | `ISMENOS_HTTP_PORT` | Host HTTP port exposed by Compose. Default `8080`. |
+| `ISMENOS_FRONTEND_PORT` | Optional Vite dev server port for dev override profile. Default `5173`. |
 | `MARIADB_DATABASE` | Database name. Default `ismenos`. |
 | `MARIADB_USER` | Database user. Default `ismenos`. |
 | `MARIADB_PASSWORD` | Database password. Change before deploy. |
 | `MARIADB_ROOT_PASSWORD` | MariaDB root password. Change before deploy. |
+| `CI_ENCRYPTION_KEY` | CodeIgniter encryption key. Change before deploy. |
+| `ISMENOS_ADMIN_USERNAME` | Bootstrap admin username. Used only when no admin exists yet. |
+| `ISMENOS_ADMIN_PASSWORD` | Bootstrap admin password. Optional when hash env is used. |
+| `ISMENOS_ADMIN_PASSWORD_HASH` | Optional pre-hashed bootstrap password. Preferred over plain password env. |
 | `NFC_TOKEN_BYTES` | Random bytes used for NFC tokens. Default `12`. |
-| `NOTIFICATIONS_ENABLED` | Enables Apprise sends when `true`. |
-| `APPRISE_API_URL` | Internal Apprise API URL. Default `http://apprise:8000`. |
-| `PUSH_NOTIFICATIONS_ENABLED` | Enables browser push delivery when `true` and VAPID keys are configured. |
-| `PUSH_VAPID_SUBJECT` | VAPID subject. Use `mailto:...` or your public `https://...` app URL. |
-| `PUSH_VAPID_PUBLIC_KEY` | Public VAPID key exposed to browser subscription flow. |
-| `PUSH_VAPID_PRIVATE_KEY` | Private VAPID key used only server-side to send push. |
-| `PUSH_DEFAULT_ICON_PATH` | Default notification icon path. Default `/favicon.ico`. |
-| `PUSH_DEFAULT_BADGE_PATH` | Default notification badge path. Default `/favicon.ico`. |
-| `PUSH_DEFAULT_CLICK_PATH` | Default click target path. Default `/app/`. |
+| `NOTIFICATIONS_ENABLED` | Enables Apprise transport when `true`. Does not enable browser push. |
+| `APPRISE_API_URL` | Apprise API base URL used only for Apprise notifications. Default `http://apprise:8000`. |
+| `PUSH_NOTIFICATIONS_ENABLED` | Enables browser push delivery when `true` and VAPID keys are set. |
+| `PUSH_VAPID_SUBJECT` | VAPID subject. Use `mailto:...` or public `https://...` app URL. |
+| `PUSH_VAPID_PUBLIC_KEY` | Public VAPID key used by browser subscription flow. |
+| `PUSH_VAPID_PRIVATE_KEY` | Private VAPID key used only server-side for push delivery. |
+| `PUSH_DEFAULT_ICON_PATH` | Default push icon path. Default `/favicon.ico`. |
+| `PUSH_DEFAULT_BADGE_PATH` | Default push badge path. Default `/favicon.ico`. |
+| `PUSH_DEFAULT_CLICK_PATH` | Default push click target path. Default `/app/`. |
 | `PUSH_TTL` | Push TTL in seconds. Default `300`. |
 | `PUSH_URGENCY` | Push urgency. One of `very-low`, `low`, `normal`, `high`. |
-| `CI_ENCRYPTION_KEY` | CodeIgniter encryption key. Change before deploy. |
-| `ISMENOS_ADMIN_USERNAME` | Initial single-admin login name used only if no admin exists in database yet. |
-| `ISMENOS_ADMIN_PASSWORD` | Initial single-admin password. Do not commit. Optional if password hash is provided instead. |
-| `ISMENOS_ADMIN_PASSWORD_HASH` | Optional pre-hashed admin password. Preferred over plain password env. |
 
-Do not hard-code domains in NFC tags or code. Generate links from `APP_BASE_URL`.
+Do not hard-code domains. Generate URLs from `APP_BASE_URL`.
 
-## Reverse Proxy
+## Admin Auth And Security
 
-Example Nginx host proxy:
+ISMENOS now protects admin surface with single-admin session auth.
+
+Setup:
+
+```env
+ISMENOS_ADMIN_USERNAME=admin
+ISMENOS_ADMIN_PASSWORD=change-me-long-password
+```
+
+First successful login bootstraps admin from env only when database has no admin yet. No default password exists.
+
+Security model:
+
+- Public routes: `/health`, `/s/{token}`
+- Protected routes: `/app`, `/api/*`
+- API write routes use CSRF protection
+- API writes and NFC scans use rate limiting
+
+Reverse proxy in front of app still recommended for HTTPS, secure cookies, and optional outer access control. App no longer depends on proxy-only protection for admin UI or API.
+
+Example Nginx proxy:
 
 ```nginx
 server {
@@ -81,11 +108,149 @@ server {
 }
 ```
 
-Set `APP_BASE_URL=https://water.example.com`.
+## NFC Tags
+
+NFC URLs stay short:
+
+```text
+/s/{token}
+```
+
+Create tags from authenticated admin UI. Returned `short_url` is shown once at creation and should be written to NFC tag.
+
+Runtime rules:
+
+- `/s/{token}` stays public for low-friction scans
+- Database stores only `sha256` token hashes, never raw tokens
+- Intake events remain immutable source of truth
+- Undo uses soft undo events, not destructive deletion
+
+Supported NFC modes:
+
+- `silent_log`
+- `confirmation_page`
+- `dashboard_redirect`
+- `custom_url_redirect`
+
+Use `action_type=undo_last` for dedicated undo tag.
+
+## Notifications
+
+Apprise and browser push are separate transports.
+
+### Apprise
+
+Enable Apprise transport:
+
+```env
+NOTIFICATIONS_ENABLED=true
+APPRISE_API_URL=http://apprise:8000
+```
+
+`NOTIFICATIONS_ENABLED` controls only Apprise sends. It does not subscribe browsers and does not turn on web push.
+
+Example target URLs stored in `notification_targets.service_url`:
+
+```text
+tgram://BOT_TOKEN/CHAT_ID
+ntfy://ntfy.sh/my-topic
+gotify://gotify.example.com/TOKEN
+mailto://user:pass@mail.example.com?smtp=mail.example.com&to=me@example.com
+```
+
+Run daily summary worker from cron or host scheduler every 5 or 15 minutes:
+
+```sh
+docker compose exec app php spark ismenos:daily-summary
+```
+
+Optional real Apprise smoke test:
+
+```env
+APPRISE_INTEGRATION_TESTS=true
+APPRISE_TEST_TARGET=ntfy://ntfy.example.com/your-placeholder-topic
+```
+
+Then run:
+
+```sh
+composer test:apprise-smoke
+```
+
+### Browser Push
+
+Enable backend push delivery:
+
+```env
+PUSH_NOTIFICATIONS_ENABLED=true
+PUSH_VAPID_SUBJECT=https://water.example.com
+PUSH_VAPID_PUBLIC_KEY=...
+PUSH_VAPID_PRIVATE_KEY=...
+```
+
+Browser push flow:
+
+1. Sign in to `/app`.
+2. Open Settings.
+3. Subscribe browser when push status shows configured.
+4. Test delivery:
+   ```sh
+   docker compose exec app php spark ismenos:test-push
+   ```
+
+Optional explicit user id:
+
+```sh
+docker compose exec app php spark ismenos:test-push 1
+```
+
+Push API routes used by frontend:
+
+- `GET /api/push/config`
+- `GET /api/push-subscriptions`
+- `POST /api/push-subscriptions`
+- `DELETE /api/push-subscriptions/{id}`
+
+Daily summary delivery fans out across enabled Apprise targets and active browser push subscriptions. Browser push requires both server VAPID config and at least one saved subscription from Settings.
+
+## Development
+
+Development uses layered Compose files:
+
+```sh
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
+```
+
+`docker-compose.dev.yml` is dev-only override. It keeps auth, CSRF, and route protection enabled. It adds:
+
+- bind mounts for live code editing
+- `dev` PHP image target with Node/npm tooling inside `app`
+- separate dev volumes for MariaDB, writable data, and Apprise config
+- optional Vite hot-reload profile
+
+Common dev start:
+
+```sh
+cp .env.example .env
+docker compose -f docker-compose.yml -f docker-compose.dev.yml build app
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d db apprise
+docker compose -f docker-compose.yml -f docker-compose.dev.yml run --rm app composer install --no-interaction --prefer-dist
+docker compose -f docker-compose.yml -f docker-compose.dev.yml run --rm app npm --prefix frontend install
+docker compose -f docker-compose.yml -f docker-compose.dev.yml run --rm app php spark migrate --all
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d app
+```
+
+Optional Vite hot reload:
+
+```sh
+docker compose -f docker-compose.yml -f docker-compose.dev.yml --profile frontend up frontend
+```
+
+Then open `http://localhost:5173/app/`. Vite proxies `/login`, `/logout`, `/api/*`, `/s/*`, and `/health` back to app container, so session auth and CSRF-aware API writes still use backend rules.
 
 ## Dev Container
 
-Use VS Code Dev Containers for local alpha work. Host PHP, Composer, Node, npm, and database clients are not required.
+Use VS Code Dev Containers for local work when preferred:
 
 ```sh
 cp .env.example .env
@@ -97,26 +262,25 @@ See [docs/DEVCONTAINER.md](docs/DEVCONTAINER.md).
 
 ## Container Test Commands
 
-See [docs/CONTAINER_COMMANDS.md](docs/CONTAINER_COMMANDS.md) for dependency install, PHP lint, PHPUnit, frontend typecheck/build, image build, and MariaDB migration test commands.
+See [docs/CONTAINER_COMMANDS.md](docs/CONTAINER_COMMANDS.md) for container-only install, lint, test, build, migration, Apprise smoke, and push test commands.
 
 ## Forgejo Actions
 
 Workflow lives at `.forgejo/workflows/alpha-ci.yml`.
 
-- Builds production and dev images.
-- Runs backend/frontend checks inside containers.
-- Runs migrations against MariaDB.
-- Publishes image only for `main` and semver tags.
-- `main` publishes `edge` and `sha-<shortsha>`.
-- Semver tags promote existing `sha-<shortsha>` image instead of rebuilding it.
-- Stable semver tags publish `latest`; alpha/beta/rc tags do not.
-- Pushes image data through `REGISTRY_PUSH_HOST` and keeps `REGISTRY_PUBLIC_HOST` as canonical pull host.
+- Builds production and dev images
+- Runs backend and frontend checks inside containers
+- Runs migrations against MariaDB
+- Publishes image only for `main` and semver tags
+- `main` publishes `edge` and `sha-<shortsha>`
+- Semver tags promote existing `sha-<shortsha>` image instead of rebuilding
+- Stable semver tags publish `latest`; alpha/beta/rc tags do not
 
 Required Forgejo Actions variables:
 
 - `CI_DOCKER_HOST`: remote DinD endpoint, for example `tcp://172.23.0.2:2375`
 - `REGISTRY_PUSH_HOST`: LAN registry endpoint used for `docker login` and `docker push`
-- `REGISTRY_PUBLIC_HOST`: public Forgejo registry hostname used by deployment tools, for example Portainer
+- `REGISTRY_PUBLIC_HOST`: public Forgejo registry hostname used by deployment tools
 - `IMAGE_PATH`: optional full image path after host, for example `example/ismenos`
 - `IMAGE_NAMESPACE`: optional namespace fallback when `IMAGE_PATH` is not set
 
@@ -124,53 +288,6 @@ Required Forgejo Actions secrets:
 
 - `REGISTRY_USERNAME`
 - `REGISTRY_TOKEN`
-
-Image naming rules:
-
-- If `IMAGE_PATH` is set, CI publishes `<host>/<IMAGE_PATH>:<tag>`.
-- Otherwise if `IMAGE_NAMESPACE` is set, CI publishes `<host>/<IMAGE_NAMESPACE>/<repo-name>:<tag>`.
-- Otherwise CI falls back to `<host>/<GITHUB_REPOSITORY>:<tag>`.
-
-`REGISTRY_PUSH_HOST` and `REGISTRY_PUBLIC_HOST` must front the same Forgejo container registry data. CI uploads through LAN host to avoid Cloudflare upload limits. Deployments keep pulling the public-looking name from `REGISTRY_PUBLIC_HOST`.
-
-## NFC Tags
-
-NFC URLs are always short:
-
-```text
-/s/{token}
-```
-
-The token maps server-side to an NFC action. The database stores only `sha256` token hashes, never raw tokens. Create tags from logged-in settings UI or another authenticated admin session. Write returned `short_url` to NFC tag. It is shown only at creation.
-
-Supported modes:
-
-- `silent_log`
-- `confirmation_page`
-- `dashboard_redirect`
-- `custom_url_redirect`
-
-Use `action_type=undo_last` for a dedicated undo NFC tag.
-
-`/s/{token}` stays public for frictionless NFC scans. Admin UI, exports, settings, tag management, and `/api/*` require single-admin session login.
-
-## Admin Login
-
-ISMENOS now uses one simple admin session for beta-safe protection.
-
-Setup:
-
-```env
-ISMENOS_ADMIN_USERNAME=admin
-ISMENOS_ADMIN_PASSWORD=change-me-long-password
-```
-
-Then open `/login` and sign in. If no admin exists yet, ISMENOS bootstraps first admin from env without creating any default password. After login, `/app` and `/api/*` are protected. Public routes remain:
-
-- `/health`
-- `/s/{token}`
-
-Reverse proxy in front of app is still recommended for TLS and optional outer access control, but app no longer depends on proxy-only protection for admin surface.
 
 ## Backups
 
@@ -186,99 +303,17 @@ Restore backup:
 scripts/restore-db.sh backups/ismenos-YYYYmmdd-HHMMSS.sql
 ```
 
-Keep off-host copies of the SQL dumps and `.env` secrets.
-
-## Apprise Notifications
-
-Enable:
-
-```env
-NOTIFICATIONS_ENABLED=true
-APPRISE_API_URL=http://apprise:8000
-```
-
-Compose already wires these env vars into `app`. Turn notifications on with `NOTIFICATIONS_ENABLED=true`. Keep `APPRISE_API_URL=http://apprise:8000` for default in-stack Apprise container, or point it at another reachable Apprise API.
-
-Example target URLs stored in `notification_targets.service_url`:
-
-```text
-tgram://BOT_TOKEN/CHAT_ID
-ntfy://ntfy.sh/my-topic
-gotify://gotify.example.com/TOKEN
-mailto://user:pass@mail.example.com?smtp=mail.example.com&to=me@example.com
-```
-
-Placeholder example for manual smoke testing only:
-
-```text
-ntfy://ntfy.example.com/your-placeholder-topic
-```
-
-Daily summary rules live in `notification_rules` and are user-enabled.
-
-Run daily summary from cron or a host scheduler every 5 or 15 minutes. Scheduling is rule-based and duplicate-safe, so repeated runs after `send_time` on same local day will not send another summary.
-
-Timezone fallback order for schedule decisions:
-
-- `notification_rules.timezone`
-- user profile timezone
-- app timezone from `Config\App`
-
-Run command:
-
-```sh
-docker compose exec app php spark ismenos:daily-summary
-```
-
-Optional real Apprise smoke test is skipped by default and is not part of normal CI/unit coverage. Enable only when you want one real notification send:
-
-```env
-APPRISE_INTEGRATION_TESTS=true
-APPRISE_TEST_TARGET=ntfy://ntfy.example.com/your-placeholder-topic
-```
-
-Then run:
-
-```sh
-composer test:apprise-smoke
-```
-
-Behavior:
-
-- `APPRISE_INTEGRATION_TESTS` not true: prints `Apprise smoke test skipped` and exits 0
-- enabled but missing `APPRISE_API_URL` or `APPRISE_TEST_TARGET`: fails clearly
-- enabled with valid env: sends one real notification through Apprise API
-
-## Browser Push
-
-Enable backend push delivery:
-
-```env
-PUSH_NOTIFICATIONS_ENABLED=true
-PUSH_VAPID_SUBJECT=https://water.example.com
-PUSH_VAPID_PUBLIC_KEY=...
-PUSH_VAPID_PRIVATE_KEY=...
-```
-
-API routes for PWA subscription flow:
-
-- `GET /api/push/config`
-- `GET /api/push-subscriptions`
-- `POST /api/push-subscriptions`
-- `DELETE /api/push-subscriptions/{id}`
-
-Daily summary now fans out through both enabled Apprise target and registered browser push subscriptions. `notification_rules.last_sent_at` updates only after at least one transport succeeds.
+Keep off-host copies of SQL dumps and `.env`.
 
 ## Updates
 
 ```sh
+scripts/backup-db.sh
 git pull
 docker compose build
 docker compose run --rm app php spark migrate --all
 docker compose up -d
 ```
-
-Run `scripts/backup-db.sh` before updating.
 
 ## License
 

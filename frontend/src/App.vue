@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import {
   BarChart3,
   ChevronRight,
@@ -19,19 +19,26 @@ import {
   Undo2,
   UserRound,
 } from 'lucide-vue-next';
-import { api, type Container, type DrinkType, type IntakeEvent, type NfcTag, type Profile, type PushConfig, type PushSubscriptionItem, type QuickAction, type StatsPayload } from './api';
+import { api, toApiError, type Container, type DrinkType, type IntakeEvent, type NfcTag, type Profile, type PushConfig, type PushSubscriptionItem, type QuickAction, type StatsPayload } from './api';
+import ToastStack from './components/ToastStack.vue';
 import ProgressRing from './components/ProgressRing.vue';
 import WeeklyChart from './components/WeeklyChart.vue';
 
 type Tab = 'today' | 'history' | 'stats' | 'settings';
 type PushPermissionState = NotificationPermission | 'unsupported';
+type ToastTone = 'success' | 'error' | 'info';
+type ToastItem = { id: number; tone: ToastTone; message: string };
+type FieldErrors = Record<string, string>;
 
 const activeTab = ref<Tab>('today');
 const loading = ref(true);
-const saving = ref(false);
+const savingAction = ref<string | null>(null);
 const error = ref('');
-const notice = ref('');
 const systemDark = ref(false);
+const toasts = ref<ToastItem[]>([]);
+const toastTimers = new Map<number, number>();
+
+let nextToastId = 0;
 
 const profile = ref<Profile>({
   id: 1,
@@ -77,8 +84,12 @@ const nfcForm = ref({
   custom_url: '',
 });
 const createdNfcUrl = ref('');
+const profileErrors = ref<FieldErrors>({});
+const nfcErrors = ref<FieldErrors>({});
+const customErrors = ref<FieldErrors>({});
 
 const isDark = computed(() => profile.value.theme === 'dark' || (profile.value.theme === 'system' && systemDark.value));
+const isSaving = computed(() => savingAction.value !== null);
 const todayValue = computed(() => today.value.totals.effective_volume_ml);
 const todayTarget = computed(() => today.value.totals.target_ml || profile.value.daily_target_ml);
 const todayPercent = computed(() => Math.min(999, Math.round((todayValue.value / Math.max(todayTarget.value, 1)) * 100)));
@@ -101,6 +112,175 @@ const tabs: Array<{ id: Tab; label: string; icon: typeof Home }> = [
   { id: 'stats', label: 'Stats', icon: BarChart3 },
   { id: 'settings', label: 'Settings', icon: Settings },
 ];
+
+function clearFieldErrors(target: typeof profileErrors | typeof nfcErrors | typeof customErrors) {
+  target.value = {};
+}
+
+function setFieldError(target: typeof profileErrors | typeof nfcErrors | typeof customErrors, field: string, message: string) {
+  target.value = {
+    ...target.value,
+    [field]: message,
+  };
+}
+
+function showToast(tone: ToastTone, message: string, duration = 4000) {
+  const id = nextToastId += 1;
+  toasts.value = [...toasts.value, { id, tone, message }];
+
+  const timerId = window.setTimeout(() => dismissToast(id), duration);
+  toastTimers.set(id, timerId);
+}
+
+function dismissToast(id: number) {
+  const timerId = toastTimers.get(id);
+  if (timerId !== undefined) {
+    window.clearTimeout(timerId);
+    toastTimers.delete(id);
+  }
+
+  toasts.value = toasts.value.filter((toast) => toast.id !== id);
+}
+
+function errorMessage(caught: unknown, fallback = 'Something went wrong. Try again.'): string {
+  const error = toApiError(caught);
+  return error.message || fallback;
+}
+
+function errorDetail(caught: unknown): string {
+  return toApiError(caught).detail.toLowerCase();
+}
+
+function isPending(action: string): boolean {
+  return savingAction.value === action;
+}
+
+function validateProfileForm(): boolean {
+  clearFieldErrors(profileErrors);
+
+  const dailyTarget = Number(profile.value.daily_target_ml);
+  if (!Number.isFinite(dailyTarget) || dailyTarget < 250 || dailyTarget > 10000) {
+    setFieldError(profileErrors, 'daily_target_ml', 'Daily target must be between 250 and 10000 ml.');
+  }
+
+  if (!profile.value.timezone.trim()) {
+    setFieldError(profileErrors, 'timezone', 'Timezone is required.');
+  }
+
+  return Object.keys(profileErrors.value).length === 0;
+}
+
+function validateNfcForm(): boolean {
+  clearFieldErrors(nfcErrors);
+
+  const needsCustomUrl = nfcForm.value.mode === 'custom_url_redirect' || nfcForm.value.action_type === 'custom_url';
+  if (needsCustomUrl) {
+    const customUrl = nfcForm.value.custom_url.trim();
+    if (customUrl === '') {
+      setFieldError(nfcErrors, 'custom_url', 'Custom URL is required.');
+    } else {
+      try {
+        new URL(customUrl);
+      } catch {
+        setFieldError(nfcErrors, 'custom_url', 'Enter a valid absolute URL.');
+      }
+    }
+  }
+
+  if (nfcForm.value.mode === 'custom_url_redirect' && nfcForm.value.action_type !== 'custom_url') {
+    setFieldError(nfcErrors, 'action_type', 'Use action "Custom URL" when mode is Custom URL.');
+  }
+
+  if (nfcForm.value.action_type === 'log_intake' && !nfcForm.value.quick_action_id) {
+    const volume = Number(nfcForm.value.volume_ml);
+    if (!Number.isFinite(volume) || volume < 1) {
+      setFieldError(nfcErrors, 'volume_ml', 'Volume must be greater than zero.');
+    }
+  }
+
+  return Object.keys(nfcErrors.value).length === 0;
+}
+
+function validateCustomForm(): boolean {
+  clearFieldErrors(customErrors);
+
+  const volume = Number(customVolume.value);
+  if (!Number.isFinite(volume) || volume < 1) {
+    setFieldError(customErrors, 'volume_ml', 'Volume must be greater than zero.');
+  }
+
+  return Object.keys(customErrors.value).length === 0;
+}
+
+function applyProfileApiValidation(caught: unknown): boolean {
+  const error = toApiError(caught);
+  if (error.kind !== 'validation') {
+    return false;
+  }
+
+  const detail = errorDetail(caught);
+  if (detail.includes('daily_target_ml')) {
+    setFieldError(profileErrors, 'daily_target_ml', 'Daily target must be between 250 and 10000 ml.');
+    return true;
+  }
+
+  if (detail.includes('timezone')) {
+    setFieldError(profileErrors, 'timezone', 'Enter a valid timezone, for example Europe/Rome.');
+    return true;
+  }
+
+  if (detail.includes('preferred_unit')) {
+    setFieldError(profileErrors, 'preferred_unit', 'Choose ml or oz.');
+    return true;
+  }
+
+  if (detail.includes('theme')) {
+    setFieldError(profileErrors, 'theme', 'Choose system, light, or dark.');
+    return true;
+  }
+
+  return false;
+}
+
+function applyNfcApiValidation(caught: unknown): boolean {
+  const error = toApiError(caught);
+  if (error.kind !== 'validation') {
+    return false;
+  }
+
+  const detail = errorDetail(caught);
+  if (detail.includes('custom_url')) {
+    setFieldError(nfcErrors, 'custom_url', 'Enter a valid absolute URL.');
+    return true;
+  }
+
+  if (detail.includes('action_type')) {
+    setFieldError(nfcErrors, 'action_type', 'Use action "Custom URL" when mode is Custom URL.');
+    return true;
+  }
+
+  if (detail.includes('volume_ml')) {
+    setFieldError(nfcErrors, 'volume_ml', 'Volume must be greater than zero.');
+    return true;
+  }
+
+  return false;
+}
+
+function applyCustomApiValidation(caught: unknown): boolean {
+  const error = toApiError(caught);
+  if (error.kind !== 'validation') {
+    return false;
+  }
+
+  const detail = errorDetail(caught);
+  if (detail.includes('volume_ml')) {
+    setFieldError(customErrors, 'volume_ml', 'Volume must be greater than zero.');
+    return true;
+  }
+
+  return false;
+}
 
 function demoStats(): StatsPayload {
   const now = new Date();
@@ -178,6 +358,7 @@ async function loadPushState() {
   updatePushSupportState();
   pushLoading.value = true;
   pushError.value = '';
+  pushNotice.value = '';
 
   try {
     const [configData, subscriptionsData] = await Promise.all([
@@ -189,7 +370,7 @@ async function loadPushState() {
   } catch (caught) {
     pushConfig.value = null;
     pushSubscriptions.value = [];
-    pushError.value = caught instanceof Error ? caught.message : 'Push status unavailable';
+    pushError.value = errorMessage(caught, 'Push status unavailable.');
   } finally {
     pushLoading.value = false;
   }
@@ -220,7 +401,7 @@ async function loadAll() {
     nfcTags.value = tags.items;
     customDrinkTypeId.value = drinkTypes.value[0]?.id ?? null;
   } catch (caught) {
-    error.value = caught instanceof Error ? caught.message : 'API unavailable';
+    error.value = errorMessage(caught);
   } finally {
     loading.value = false;
   }
@@ -240,40 +421,56 @@ async function logAction(action: QuickAction) {
     return;
   }
 
-  await runMutation(async () => {
+  await runMutation('log-action', async () => {
     await api.logIntake({ quick_action_id: action.id });
-    notice.value = `${action.label} logged`;
     await refreshStats();
+  }, {
+    successMessage: `${action.label} logged.`,
   });
 }
 
 async function logCustom() {
-  await runMutation(async () => {
+  if (!validateCustomForm()) {
+    return;
+  }
+
+  const success = await runMutation('log-custom', async () => {
     await api.logIntake({
       volume_ml: customVolume.value,
       drink_type_id: customDrinkTypeId.value,
       container_id: customContainerId.value,
       note: customNote.value || null,
     });
+    await refreshStats();
+  }, {
+    successMessage: `${customVolume.value} ml logged.`,
+    onError: applyCustomApiValidation,
+  });
+
+  if (success) {
     customOpen.value = false;
     customNote.value = '';
-    notice.value = `${customVolume.value} ml logged`;
-    await refreshStats();
-  });
+    clearFieldErrors(customErrors);
+  }
 }
 
 async function undoLast() {
   if (!lastUndoable.value) return;
 
-  await runMutation(async () => {
+  await runMutation('undo-last', async () => {
     await api.undo(lastUndoable.value!.id);
-    notice.value = 'Last event undone';
     await refreshStats();
+  }, {
+    successMessage: 'Last event undone.',
   });
 }
 
 async function saveProfile() {
-  await runMutation(async () => {
+  if (!validateProfileForm()) {
+    return;
+  }
+
+  await runMutation('save-profile', async () => {
     const response = await api.updateMe({
       display_name: profile.value.display_name,
       timezone: profile.value.timezone,
@@ -282,24 +479,38 @@ async function saveProfile() {
       theme: profile.value.theme,
     });
     profile.value = response.profile;
-    notice.value = 'Profile saved';
     await refreshStats();
+  }, {
+    successMessage: 'Profile saved.',
+    onError: applyProfileApiValidation,
   });
 }
 
 async function createNfcTag() {
-  await runMutation(async () => {
+  if (!validateNfcForm()) {
+    return;
+  }
+
+  const success = await runMutation('create-nfc-tag', async () => {
     const payload = {
       ...nfcForm.value,
       quick_action_id: nfcForm.value.quick_action_id || null,
       volume_ml: nfcForm.value.quick_action_id ? null : nfcForm.value.volume_ml,
-      custom_url: nfcForm.value.mode === 'custom_url_redirect' ? nfcForm.value.custom_url : null,
+      custom_url: nfcForm.value.mode === 'custom_url_redirect' || nfcForm.value.action_type === 'custom_url'
+        ? nfcForm.value.custom_url
+        : null,
     };
     const response = await api.createNfcTag(payload);
     createdNfcUrl.value = response.item.short_url || '';
     nfcTags.value = (await api.nfcTags()).items;
-    notice.value = 'NFC tag created';
+  }, {
+    successMessage: 'NFC tag created.',
+    onError: applyNfcApiValidation,
   });
+
+  if (success) {
+    clearFieldErrors(nfcErrors);
+  }
 }
 
 async function subscribeToPush() {
@@ -357,8 +568,10 @@ async function subscribeToPush() {
     await api.createPushSubscription(payload);
     await loadPushState();
     pushNotice.value = 'Push notifications enabled.';
+    showToast('success', pushNotice.value);
   } catch (caught) {
-    pushError.value = caught instanceof Error ? caught.message : 'Push subscription failed';
+    pushError.value = errorMessage(caught, 'Push subscription failed.');
+    showToast('error', pushError.value);
   } finally {
     pushLoading.value = false;
   }
@@ -396,24 +609,44 @@ async function unsubscribeFromPush() {
 
     await loadPushState();
     pushNotice.value = 'Push notifications disabled.';
+    showToast('success', pushNotice.value);
   } catch (caught) {
-    pushError.value = caught instanceof Error ? caught.message : 'Push unsubscribe failed';
+    pushError.value = errorMessage(caught, 'Push unsubscribe failed.');
+    showToast('error', pushError.value);
   } finally {
     pushLoading.value = false;
   }
 }
 
-async function runMutation(task: () => Promise<void>) {
-  saving.value = true;
+async function runMutation(
+  action: string,
+  task: () => Promise<void>,
+  options: {
+    successMessage?: string;
+    onError?: (caught: unknown) => boolean;
+  } = {},
+): Promise<boolean> {
+  if (savingAction.value !== null) {
+    return false;
+  }
+
+  savingAction.value = action;
   error.value = '';
-  notice.value = '';
 
   try {
     await task();
+    if (options.successMessage) {
+      showToast('success', options.successMessage);
+    }
+    return true;
   } catch (caught) {
-    error.value = caught instanceof Error ? caught.message : 'Request failed';
+    const handled = options.onError?.(caught) === true;
+    if (!handled) {
+      showToast('error', errorMessage(caught));
+    }
+    return false;
   } finally {
-    saving.value = false;
+    savingAction.value = null;
   }
 }
 
@@ -443,10 +676,17 @@ onMounted(() => {
   loadAll();
   loadPushState();
 });
+
+onBeforeUnmount(() => {
+  toastTimers.forEach((timerId) => window.clearTimeout(timerId));
+  toastTimers.clear();
+});
 </script>
 
 <template>
   <div :class="{ dark: isDark }">
+    <ToastStack :toasts="toasts" @dismiss="dismissToast" />
+
     <main class="min-h-screen bg-slate-50 pb-28 text-ink transition-colors dark:bg-slate-950 dark:text-slate-50">
       <div class="mx-auto w-full max-w-[480px] px-4 pb-6 pt-5">
         <header class="mb-5 flex items-center justify-between">
@@ -475,11 +715,8 @@ onMounted(() => {
           </div>
         </header>
 
-        <div v-if="error" class="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100">
+        <div v-if="error" class="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100" role="alert">
           {{ error }}
-        </div>
-        <div v-if="notice" class="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-100">
-          {{ notice }}
         </div>
 
         <section v-show="activeTab === 'today'" class="space-y-5">
@@ -488,11 +725,11 @@ onMounted(() => {
             <button
               class="tap mt-3 flex w-full items-center justify-center gap-2 rounded-lg bg-ink px-4 font-bold text-white disabled:cursor-not-allowed disabled:opacity-50 dark:bg-water"
               type="button"
-              :disabled="!lastUndoable || saving"
+              :disabled="!lastUndoable || isSaving"
               @click="undoLast"
             >
               <Undo2 class="h-5 w-5" />
-              Undo last event
+              {{ isPending('undo-last') ? 'Undoing…' : 'Undo last event' }}
             </button>
           </div>
 
@@ -502,7 +739,7 @@ onMounted(() => {
               :key="action.id"
               type="button"
               class="tap rounded-lg border border-slate-200 bg-white p-4 text-left shadow-calm transition active:scale-[0.99] dark:border-slate-800 dark:bg-slate-900"
-              :disabled="saving"
+              :disabled="isSaving"
               @click="logAction(action)"
             >
               <component :is="quickIcon(action)" class="mb-4 h-7 w-7" :style="{ color: action.color }" />
@@ -580,53 +817,85 @@ onMounted(() => {
         <section v-show="activeTab === 'settings'" class="space-y-4">
           <div class="rounded-lg border border-slate-200 bg-white p-4 shadow-calm dark:border-slate-800 dark:bg-slate-900">
             <h2 class="mb-4 text-lg font-extrabold">Profile</h2>
-            <div class="space-y-3">
+            <form class="space-y-3" @submit.prevent="saveProfile">
               <label class="block">
                 <span class="mb-1 block text-sm font-semibold text-slate-600 dark:text-slate-300">Name</span>
-                <input v-model="profile.display_name" class="tap w-full rounded-lg border border-slate-300 bg-white px-3 dark:border-slate-700 dark:bg-slate-950" type="text">
+                <input v-model="profile.display_name" class="tap w-full rounded-lg border border-slate-300 bg-white px-3 dark:border-slate-700 dark:bg-slate-950" :disabled="isSaving" type="text">
               </label>
               <label class="block">
                 <span class="mb-1 block text-sm font-semibold text-slate-600 dark:text-slate-300">Daily target</span>
-                <input v-model.number="profile.daily_target_ml" class="tap w-full rounded-lg border border-slate-300 bg-white px-3 dark:border-slate-700 dark:bg-slate-950" type="number" min="250" step="50">
+                <input
+                  v-model.number="profile.daily_target_ml"
+                  :aria-invalid="profileErrors.daily_target_ml ? 'true' : 'false'"
+                  :disabled="isSaving"
+                  class="tap w-full rounded-lg border bg-white px-3 dark:bg-slate-950"
+                  :class="profileErrors.daily_target_ml ? 'border-rose-400 dark:border-rose-700' : 'border-slate-300 dark:border-slate-700'"
+                  type="number"
+                  min="250"
+                  step="50"
+                >
+                <p v-if="profileErrors.daily_target_ml" class="mt-1 text-sm font-medium text-rose-700 dark:text-rose-300">{{ profileErrors.daily_target_ml }}</p>
               </label>
               <div class="grid grid-cols-2 gap-3">
                 <label class="block">
                   <span class="mb-1 block text-sm font-semibold text-slate-600 dark:text-slate-300">Unit</span>
-                  <select v-model="profile.preferred_unit" class="tap w-full rounded-lg border border-slate-300 bg-white px-3 dark:border-slate-700 dark:bg-slate-950">
+                  <select
+                    v-model="profile.preferred_unit"
+                    :aria-invalid="profileErrors.preferred_unit ? 'true' : 'false'"
+                    :disabled="isSaving"
+                    class="tap w-full rounded-lg border bg-white px-3 dark:bg-slate-950"
+                    :class="profileErrors.preferred_unit ? 'border-rose-400 dark:border-rose-700' : 'border-slate-300 dark:border-slate-700'"
+                  >
                     <option value="ml">ml</option>
                     <option value="oz">oz</option>
                   </select>
+                  <p v-if="profileErrors.preferred_unit" class="mt-1 text-sm font-medium text-rose-700 dark:text-rose-300">{{ profileErrors.preferred_unit }}</p>
                 </label>
                 <label class="block">
                   <span class="mb-1 block text-sm font-semibold text-slate-600 dark:text-slate-300">Theme</span>
-                  <select v-model="profile.theme" class="tap w-full rounded-lg border border-slate-300 bg-white px-3 dark:border-slate-700 dark:bg-slate-950">
+                  <select
+                    v-model="profile.theme"
+                    :aria-invalid="profileErrors.theme ? 'true' : 'false'"
+                    :disabled="isSaving"
+                    class="tap w-full rounded-lg border bg-white px-3 dark:bg-slate-950"
+                    :class="profileErrors.theme ? 'border-rose-400 dark:border-rose-700' : 'border-slate-300 dark:border-slate-700'"
+                  >
                     <option value="system">System</option>
                     <option value="light">Light</option>
                     <option value="dark">Dark</option>
                   </select>
+                  <p v-if="profileErrors.theme" class="mt-1 text-sm font-medium text-rose-700 dark:text-rose-300">{{ profileErrors.theme }}</p>
                 </label>
               </div>
               <label class="block">
                 <span class="mb-1 block text-sm font-semibold text-slate-600 dark:text-slate-300">Timezone</span>
-                <input v-model="profile.timezone" class="tap w-full rounded-lg border border-slate-300 bg-white px-3 dark:border-slate-700 dark:bg-slate-950" type="text">
+                <input
+                  v-model="profile.timezone"
+                  :aria-invalid="profileErrors.timezone ? 'true' : 'false'"
+                  :disabled="isSaving"
+                  class="tap w-full rounded-lg border bg-white px-3 dark:bg-slate-950"
+                  :class="profileErrors.timezone ? 'border-rose-400 dark:border-rose-700' : 'border-slate-300 dark:border-slate-700'"
+                  type="text"
+                >
+                <p v-if="profileErrors.timezone" class="mt-1 text-sm font-medium text-rose-700 dark:text-rose-300">{{ profileErrors.timezone }}</p>
               </label>
-              <button class="tap flex w-full items-center justify-center gap-2 rounded-lg bg-water px-4 font-bold text-white" type="button" :disabled="saving" @click="saveProfile">
+              <button class="tap flex w-full items-center justify-center gap-2 rounded-lg bg-water px-4 font-bold text-white disabled:cursor-not-allowed disabled:opacity-50" type="submit" :disabled="isSaving">
                 <Save class="h-5 w-5" />
-                Save
+                {{ isPending('save-profile') ? 'Saving…' : 'Save' }}
               </button>
               <a class="tap flex w-full items-center justify-center gap-2 rounded-lg border border-slate-300 px-4 font-bold dark:border-slate-700" href="/logout">
                 Log out
               </a>
-            </div>
+            </form>
           </div>
 
           <div class="rounded-lg border border-slate-200 bg-white p-4 shadow-calm dark:border-slate-800 dark:bg-slate-900">
             <h2 class="mb-4 flex items-center gap-2 text-lg font-extrabold"><Bell class="h-5 w-5 text-water" /> Notifications</h2>
             <div class="space-y-3">
-              <div v-if="pushError" class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100">
+              <div v-if="pushError" class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100" role="alert">
                 {{ pushError }}
               </div>
-              <div v-if="pushNotice" class="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-100">
+              <div v-if="pushNotice" class="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-100" role="status">
                 {{ pushNotice }}
               </div>
               <div class="grid grid-cols-1 gap-2 text-sm sm:grid-cols-3">
@@ -664,32 +933,61 @@ onMounted(() => {
 
           <div class="rounded-lg border border-slate-200 bg-white p-4 shadow-calm dark:border-slate-800 dark:bg-slate-900">
             <h2 class="mb-4 flex items-center gap-2 text-lg font-extrabold"><Radio class="h-5 w-5 text-water" /> NFC</h2>
-            <div class="space-y-3">
-              <input v-model="nfcForm.label" class="tap w-full rounded-lg border border-slate-300 bg-white px-3 dark:border-slate-700 dark:bg-slate-950" type="text" aria-label="NFC label">
+            <form class="space-y-3" @submit.prevent="createNfcTag">
+              <input v-model="nfcForm.label" class="tap w-full rounded-lg border border-slate-300 bg-white px-3 dark:border-slate-700 dark:bg-slate-950" :disabled="isSaving" type="text" aria-label="NFC label">
               <div class="grid grid-cols-2 gap-3">
-                <select v-model="nfcForm.mode" class="tap rounded-lg border border-slate-300 bg-white px-3 dark:border-slate-700 dark:bg-slate-950" aria-label="NFC mode">
+                <select v-model="nfcForm.mode" class="tap rounded-lg border border-slate-300 bg-white px-3 dark:border-slate-700 dark:bg-slate-950" :disabled="isSaving" aria-label="NFC mode">
                   <option value="confirmation_page">Confirm</option>
                   <option value="silent_log">Silent</option>
                   <option value="dashboard_redirect">Dashboard</option>
                   <option value="custom_url_redirect">Custom URL</option>
                 </select>
-                <select v-model="nfcForm.action_type" class="tap rounded-lg border border-slate-300 bg-white px-3 dark:border-slate-700 dark:bg-slate-950" aria-label="NFC action">
+                <select
+                  v-model="nfcForm.action_type"
+                  :aria-invalid="nfcErrors.action_type ? 'true' : 'false'"
+                  :disabled="isSaving"
+                  class="tap rounded-lg border bg-white px-3 dark:bg-slate-950"
+                  :class="nfcErrors.action_type ? 'border-rose-400 dark:border-rose-700' : 'border-slate-300 dark:border-slate-700'"
+                  aria-label="NFC action"
+                >
                   <option value="log_intake">Log</option>
                   <option value="undo_last">Undo last</option>
                   <option value="custom_url">Custom URL</option>
                 </select>
               </div>
-              <select v-model.number="nfcForm.quick_action_id" class="tap w-full rounded-lg border border-slate-300 bg-white px-3 dark:border-slate-700 dark:bg-slate-950" aria-label="Quick action">
+              <p v-if="nfcErrors.action_type" class="text-sm font-medium text-rose-700 dark:text-rose-300">{{ nfcErrors.action_type }}</p>
+              <select v-model.number="nfcForm.quick_action_id" class="tap w-full rounded-lg border border-slate-300 bg-white px-3 dark:border-slate-700 dark:bg-slate-950" :disabled="isSaving" aria-label="Quick action">
                 <option :value="null">Direct volume</option>
                 <option v-for="action in volumeQuickActions" :key="action.id" :value="action.id">{{ action.label }} · {{ action.volume_ml }} ml</option>
               </select>
-              <input v-if="!nfcForm.quick_action_id" v-model.number="nfcForm.volume_ml" class="tap w-full rounded-lg border border-slate-300 bg-white px-3 dark:border-slate-700 dark:bg-slate-950" type="number" min="1" aria-label="NFC volume">
-              <input v-if="nfcForm.mode === 'custom_url_redirect' || nfcForm.action_type === 'custom_url'" v-model="nfcForm.custom_url" class="tap w-full rounded-lg border border-slate-300 bg-white px-3 dark:border-slate-700 dark:bg-slate-950" type="url" aria-label="Custom URL">
-              <button class="tap flex w-full items-center justify-center gap-2 rounded-lg bg-ink px-4 font-bold text-white dark:bg-water" type="button" :disabled="saving" @click="createNfcTag">
+              <input
+                v-if="!nfcForm.quick_action_id"
+                v-model.number="nfcForm.volume_ml"
+                :aria-invalid="nfcErrors.volume_ml ? 'true' : 'false'"
+                :disabled="isSaving"
+                class="tap w-full rounded-lg border bg-white px-3 dark:bg-slate-950"
+                :class="nfcErrors.volume_ml ? 'border-rose-400 dark:border-rose-700' : 'border-slate-300 dark:border-slate-700'"
+                type="number"
+                min="1"
+                aria-label="NFC volume"
+              >
+              <p v-if="nfcErrors.volume_ml" class="text-sm font-medium text-rose-700 dark:text-rose-300">{{ nfcErrors.volume_ml }}</p>
+              <input
+                v-if="nfcForm.mode === 'custom_url_redirect' || nfcForm.action_type === 'custom_url'"
+                v-model="nfcForm.custom_url"
+                :aria-invalid="nfcErrors.custom_url ? 'true' : 'false'"
+                :disabled="isSaving"
+                class="tap w-full rounded-lg border bg-white px-3 dark:bg-slate-950"
+                :class="nfcErrors.custom_url ? 'border-rose-400 dark:border-rose-700' : 'border-slate-300 dark:border-slate-700'"
+                type="url"
+                aria-label="Custom URL"
+              >
+              <p v-if="nfcErrors.custom_url" class="text-sm font-medium text-rose-700 dark:text-rose-300">{{ nfcErrors.custom_url }}</p>
+              <button class="tap flex w-full items-center justify-center gap-2 rounded-lg bg-ink px-4 font-bold text-white disabled:cursor-not-allowed disabled:opacity-50 dark:bg-water" type="submit" :disabled="isSaving">
                 <Plus class="h-5 w-5" />
-                Create NFC tag
+                {{ isPending('create-nfc-tag') ? 'Creating…' : 'Create NFC tag' }}
               </button>
-              <div v-if="createdNfcUrl" class="rounded-lg bg-slate-50 p-3 text-sm font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200">{{ createdNfcUrl }}</div>
+              <div v-if="createdNfcUrl" class="rounded-lg bg-slate-50 p-3 text-sm font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200" role="status">{{ createdNfcUrl }}</div>
               <div class="space-y-2">
                 <div v-for="tag in nfcTags" :key="tag.id" class="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-3 dark:bg-slate-800">
                   <div>
@@ -699,7 +997,7 @@ onMounted(() => {
                   <span class="text-sm font-bold" :class="tag.is_enabled ? 'text-mint' : 'text-slate-500'">{{ tag.is_enabled ? 'On' : 'Off' }}</span>
                 </div>
               </div>
-            </div>
+            </form>
           </div>
 
           <div class="rounded-lg border border-slate-200 bg-white p-4 shadow-calm dark:border-slate-800 dark:bg-slate-900">
@@ -744,21 +1042,32 @@ onMounted(() => {
     <div v-if="customOpen" class="fixed inset-0 z-20 grid place-items-end bg-slate-950/50 p-3 sm:place-items-center">
       <div class="w-full max-w-[480px] rounded-lg bg-white p-4 shadow-calm dark:bg-slate-900">
         <h2 class="mb-4 text-lg font-extrabold">Custom</h2>
-        <div class="space-y-3">
-          <input v-model.number="customVolume" class="tap w-full rounded-lg border border-slate-300 bg-white px-3 dark:border-slate-700 dark:bg-slate-950" type="number" min="1" step="25" aria-label="Custom volume">
-          <select v-model.number="customDrinkTypeId" class="tap w-full rounded-lg border border-slate-300 bg-white px-3 dark:border-slate-700 dark:bg-slate-950" aria-label="Drink type">
+        <form class="space-y-3" @submit.prevent="logCustom">
+          <input
+            v-model.number="customVolume"
+            :aria-invalid="customErrors.volume_ml ? 'true' : 'false'"
+            :disabled="isSaving"
+            class="tap w-full rounded-lg border bg-white px-3 dark:bg-slate-950"
+            :class="customErrors.volume_ml ? 'border-rose-400 dark:border-rose-700' : 'border-slate-300 dark:border-slate-700'"
+            type="number"
+            min="1"
+            step="25"
+            aria-label="Custom volume"
+          >
+          <p v-if="customErrors.volume_ml" class="text-sm font-medium text-rose-700 dark:text-rose-300">{{ customErrors.volume_ml }}</p>
+          <select v-model.number="customDrinkTypeId" class="tap w-full rounded-lg border border-slate-300 bg-white px-3 dark:border-slate-700 dark:bg-slate-950" :disabled="isSaving" aria-label="Drink type">
             <option v-for="drink in drinkTypes" :key="drink.id" :value="drink.id">{{ drink.name }}</option>
           </select>
-          <select v-model.number="customContainerId" class="tap w-full rounded-lg border border-slate-300 bg-white px-3 dark:border-slate-700 dark:bg-slate-950" aria-label="Container">
+          <select v-model.number="customContainerId" class="tap w-full rounded-lg border border-slate-300 bg-white px-3 dark:border-slate-700 dark:bg-slate-950" :disabled="isSaving" aria-label="Container">
             <option :value="null">No container</option>
             <option v-for="container in enabledContainers" :key="container.id" :value="container.id">{{ container.name }} · {{ container.capacity_ml }} ml</option>
           </select>
-          <textarea v-model="customNote" class="min-h-24 w-full rounded-lg border border-slate-300 bg-white px-3 py-3 dark:border-slate-700 dark:bg-slate-950" aria-label="Note"></textarea>
+          <textarea v-model="customNote" class="min-h-24 w-full rounded-lg border border-slate-300 bg-white px-3 py-3 dark:border-slate-700 dark:bg-slate-950" :disabled="isSaving" aria-label="Note"></textarea>
           <div class="grid grid-cols-2 gap-3">
-            <button class="tap rounded-lg border border-slate-300 font-bold dark:border-slate-700" type="button" @click="customOpen = false">Cancel</button>
-            <button class="tap rounded-lg bg-water font-bold text-white" type="button" :disabled="saving" @click="logCustom">Log</button>
+            <button class="tap rounded-lg border border-slate-300 font-bold dark:border-slate-700" type="button" :disabled="isSaving" @click="customOpen = false">Cancel</button>
+            <button class="tap rounded-lg bg-water font-bold text-white disabled:cursor-not-allowed disabled:opacity-50" type="submit" :disabled="isSaving">{{ isPending('log-custom') ? 'Logging…' : 'Log' }}</button>
           </div>
-        </div>
+        </form>
       </div>
     </div>
 

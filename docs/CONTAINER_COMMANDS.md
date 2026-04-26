@@ -6,32 +6,32 @@ All commands run through Docker containers. Host PHP, Composer, Node, npm, and d
 
 ```sh
 cp .env.example .env
-docker compose -f docker-compose.dev.yml build app
-docker compose -f docker-compose.dev.yml up -d db
+docker compose -f docker-compose.yml -f docker-compose.dev.yml build app
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d db
 ```
 
 ## Backend Dependencies
 
 ```sh
-docker compose -f docker-compose.dev.yml run --rm --no-deps app composer install --no-interaction --prefer-dist
+docker compose -f docker-compose.yml -f docker-compose.dev.yml run --rm --no-deps app composer install --no-interaction --prefer-dist
 ```
 
 ## Frontend Dependencies
 
 ```sh
-docker compose -f docker-compose.dev.yml run --rm --no-deps app npm --prefix frontend install
+docker compose -f docker-compose.yml -f docker-compose.dev.yml run --rm --no-deps app npm --prefix frontend install
 ```
 
 ## PHP Syntax/Lint
 
 ```sh
-docker compose -f docker-compose.dev.yml run --rm --no-deps app bash -lc 'find app public tests -name "*.php" -print0 | xargs -0 -n1 php -l'
+docker compose -f docker-compose.yml -f docker-compose.dev.yml run --rm --no-deps app bash -lc 'find app public tests -name "*.php" -print0 | xargs -0 -n1 php -l'
 ```
 
 ## CodeIgniter Tests
 
 ```sh
-docker compose -f docker-compose.dev.yml run --rm --no-deps app ./vendor/bin/phpunit
+docker compose -f docker-compose.yml -f docker-compose.dev.yml run --rm --no-deps app ./vendor/bin/phpunit
 ```
 
 Normal CI and local default test runs do not send real Apprise notifications.
@@ -39,13 +39,21 @@ Normal CI and local default test runs do not send real Apprise notifications.
 ## Frontend Typecheck
 
 ```sh
-docker compose -f docker-compose.dev.yml run --rm --no-deps app npm --prefix frontend run typecheck
+docker compose -f docker-compose.yml -f docker-compose.dev.yml run --rm --no-deps app npm --prefix frontend run typecheck
 ```
 
 ## Frontend Build
 
 ```sh
-docker compose -f docker-compose.dev.yml run --rm --no-deps app npm --prefix frontend run build
+docker compose -f docker-compose.yml -f docker-compose.dev.yml run --rm --no-deps app npm --prefix frontend run build
+```
+
+## Optional Vite Hot Reload
+
+Starts dev-only frontend profile on port `5173`:
+
+```sh
+docker compose -f docker-compose.yml -f docker-compose.dev.yml --profile frontend up frontend
 ```
 
 ## Frontend Smoke Tests
@@ -53,8 +61,8 @@ docker compose -f docker-compose.dev.yml run --rm --no-deps app npm --prefix fro
 Install Chromium once, then run Playwright smoke suite:
 
 ```sh
-docker compose -f docker-compose.dev.yml run --rm --no-deps app npm --prefix frontend exec playwright install --with-deps chromium
-docker compose -f docker-compose.dev.yml run --rm --no-deps app npm --prefix frontend run test:smoke
+docker compose -f docker-compose.yml -f docker-compose.dev.yml run --rm --no-deps app npm --prefix frontend exec playwright install --with-deps chromium
+docker compose -f docker-compose.yml -f docker-compose.dev.yml run --rm --no-deps app npm --prefix frontend run test:smoke
 ```
 
 ## Docker Image Build Test
@@ -72,9 +80,9 @@ docker build \
 ## Migration Test Against MariaDB
 
 ```sh
-docker compose -f docker-compose.dev.yml up -d db
-docker compose -f docker-compose.dev.yml run --rm app php spark migrate --all
-docker compose -f docker-compose.dev.yml run --rm app php spark migrate:status
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d db
+docker compose -f docker-compose.yml -f docker-compose.dev.yml run --rm app php spark migrate --all
+docker compose -f docker-compose.yml -f docker-compose.dev.yml run --rm app php spark migrate:status
 ```
 
 ## Optional Apprise Smoke Test
@@ -82,8 +90,8 @@ docker compose -f docker-compose.dev.yml run --rm app php spark migrate:status
 Skipped by default. Runs only when `APPRISE_INTEGRATION_TESTS=true`.
 
 ```sh
-docker compose -f docker-compose.dev.yml up -d apprise
-docker compose -f docker-compose.dev.yml run --rm \
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d apprise
+docker compose -f docker-compose.yml -f docker-compose.dev.yml run --rm \
   -e NOTIFICATIONS_ENABLED=true \
   -e APPRISE_INTEGRATION_TESTS=true \
   -e APPRISE_API_URL=http://apprise:8000 \
@@ -98,13 +106,13 @@ If not enabled, command prints `Apprise smoke test skipped` and exits 0.
 After browser subscribes, send one real web push through backend:
 
 ```sh
-docker compose -f docker-compose.dev.yml run --rm app php spark ismenos:test-push
+docker compose -f docker-compose.yml -f docker-compose.dev.yml run --rm app php spark ismenos:test-push
 ```
 
 Optional explicit user:
 
 ```sh
-docker compose -f docker-compose.dev.yml run --rm app php spark ismenos:test-push 1
+docker compose -f docker-compose.yml -f docker-compose.dev.yml run --rm app php spark ismenos:test-push 1
 ```
 
 Command prints clear status for:
@@ -118,12 +126,12 @@ Migrations are explicit. Compose does not run them automatically.
 ## Full Alpha Gate
 
 ```sh
-docker compose -f docker-compose.dev.yml run --rm --no-deps app composer install --no-interaction --prefer-dist
-docker compose -f docker-compose.dev.yml run --rm --no-deps app npm --prefix frontend install
-docker compose -f docker-compose.dev.yml run --rm --no-deps app bash -lc 'find app public tests -name "*.php" -print0 | xargs -0 -n1 php -l'
-docker compose -f docker-compose.dev.yml run --rm --no-deps app ./vendor/bin/phpunit
-docker compose -f docker-compose.dev.yml run --rm --no-deps app npm --prefix frontend run typecheck
-docker compose -f docker-compose.dev.yml run --rm --no-deps app npm --prefix frontend run build
+docker compose -f docker-compose.yml -f docker-compose.dev.yml run --rm --no-deps app composer install --no-interaction --prefer-dist
+docker compose -f docker-compose.yml -f docker-compose.dev.yml run --rm --no-deps app npm --prefix frontend install
+docker compose -f docker-compose.yml -f docker-compose.dev.yml run --rm --no-deps app bash -lc 'find app public tests -name "*.php" -print0 | xargs -0 -n1 php -l'
+docker compose -f docker-compose.yml -f docker-compose.dev.yml run --rm --no-deps app ./vendor/bin/phpunit
+docker compose -f docker-compose.yml -f docker-compose.dev.yml run --rm --no-deps app npm --prefix frontend run typecheck
+docker compose -f docker-compose.yml -f docker-compose.dev.yml run --rm --no-deps app npm --prefix frontend run build
 docker build --target app -t ismenos:alpha-test -f docker/php/Dockerfile .
-docker compose -f docker-compose.dev.yml run --rm app php spark migrate --all
+docker compose -f docker-compose.yml -f docker-compose.dev.yml run --rm app php spark migrate --all
 ```

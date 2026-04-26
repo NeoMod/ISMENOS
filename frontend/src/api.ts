@@ -97,6 +97,46 @@ export type PushSubscriptionItem = {
 };
 
 type Envelope<T> = { ok: true; data: T } | { ok: false; error: { code: string; message: string } };
+type ApiErrorKind = 'auth' | 'csrf' | 'validation' | 'network' | 'not_found' | 'rate_limit' | 'gone' | 'server' | 'unknown';
+
+const DEFAULT_CSRF_HEADER = 'X-CSRF-TOKEN';
+const DEFAULT_CSRF_COOKIE = 'ismenos_csrf_cookie';
+const REQUEST_TIMEOUT_MS = 10_000;
+const GENERIC_ERROR_MESSAGE = 'Something went wrong. Try again.';
+const NETWORK_ERROR_MESSAGE = 'Cannot reach server. Check connection.';
+const SESSION_EXPIRED_MESSAGE = 'Session expired. Please refresh or login again.';
+
+export class ApiError extends Error {
+  status: number;
+  code: string;
+  kind: ApiErrorKind;
+  detail: string;
+
+  constructor(status: number, code: string, kind: ApiErrorKind, message: string, detail = '') {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+    this.kind = kind;
+    this.detail = detail;
+  }
+}
+
+export function isApiError(value: unknown): value is ApiError {
+  return value instanceof ApiError;
+}
+
+export function toApiError(value: unknown): ApiError {
+  if (value instanceof ApiError) {
+    return value;
+  }
+
+  if (value instanceof Error) {
+    return new ApiError(0, 'unknown_error', 'unknown', GENERIC_ERROR_MESSAGE, value.message);
+  }
+
+  return new ApiError(0, 'unknown_error', 'unknown', GENERIC_ERROR_MESSAGE);
+}
 
 function csrfMeta(name: string): string | null {
   return document.querySelector<HTMLMetaElement>(`meta[name="${name}"]`)?.content ?? null;
@@ -109,6 +149,55 @@ function readCookie(name: string): string | null {
   return match ? decodeURIComponent(match[1]) : null;
 }
 
+function safeErrorMessage(status: number, code: string): { kind: ApiErrorKind; message: string } {
+  if (status === 401 || code === 'unauthenticated') {
+    return { kind: 'auth', message: 'Authentication required.' };
+  }
+
+  if (status === 403 || code === 'csrf_failed') {
+    return { kind: 'csrf', message: SESSION_EXPIRED_MESSAGE };
+  }
+
+  if (status === 422 || code === 'validation_error') {
+    return { kind: 'validation', message: 'Please check highlighted fields and try again.' };
+  }
+
+  if (status === 404 || code === 'not_found') {
+    return { kind: 'not_found', message: 'Requested item was not found.' };
+  }
+
+  if (status === 410 || code === 'gone') {
+    return { kind: 'gone', message: 'This action is no longer available.' };
+  }
+
+  if (status === 429) {
+    return { kind: 'rate_limit', message: 'Too many requests. Try again later.' };
+  }
+
+  if (status >= 500 || code === 'server_error') {
+    return { kind: 'server', message: GENERIC_ERROR_MESSAGE };
+  }
+
+  return { kind: 'unknown', message: GENERIC_ERROR_MESSAGE };
+}
+
+function redirectToLogin() {
+  window.location.assign('/login');
+}
+
+async function parseEnvelope<T>(response: Response): Promise<Envelope<T> | null> {
+  const text = await response.text();
+  if (text.trim() === '') {
+    return null;
+  }
+
+  try {
+    return JSON.parse(text) as Envelope<T>;
+  } catch {
+    return null;
+  }
+}
+
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const method = (options.method ?? 'GET').toUpperCase();
   const headers: Record<string, string> = {
@@ -118,8 +207,8 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   };
 
   if (!['GET', 'HEAD', 'OPTIONS'].includes(method)) {
-    const csrfHeader = csrfMeta('ismenos-csrf-header');
-    const csrfCookie = csrfMeta('ismenos-csrf-cookie');
+    const csrfHeader = csrfMeta('ismenos-csrf-header') ?? DEFAULT_CSRF_HEADER;
+    const csrfCookie = csrfMeta('ismenos-csrf-cookie') ?? DEFAULT_CSRF_COOKIE;
     const csrfToken = csrfCookie ? readCookie(csrfCookie) : null;
 
     if (csrfHeader && csrfToken) {
@@ -127,22 +216,39 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     }
   }
 
-  const response = await fetch(path, {
-    credentials: 'same-origin',
-    headers,
-    ...options,
-  });
+  const controller = new AbortController();
+  const timeoutId = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
-  if (response.status === 401) {
-    window.location.assign('/login');
-    throw new Error('Authentication required.');
+  let response: Response;
+  try {
+    response = await fetch(path, {
+      credentials: 'same-origin',
+      headers,
+      ...options,
+      signal: controller.signal,
+    });
+  } catch (caught) {
+    if (caught instanceof DOMException && caught.name === 'AbortError') {
+      throw new ApiError(0, 'network_timeout', 'network', NETWORK_ERROR_MESSAGE);
+    }
+
+    throw new ApiError(0, 'network_error', 'network', NETWORK_ERROR_MESSAGE);
+  } finally {
+    window.clearTimeout(timeoutId);
   }
 
-  const payload = (await response.json()) as Envelope<T>;
+  const payload = await parseEnvelope<T>(response);
 
-  if (!response.ok || !payload.ok) {
-    const message = payload.ok ? `Request failed: ${response.status}` : payload.error.message;
-    throw new Error(message);
+  if (response.status === 401) {
+    redirectToLogin();
+    throw new ApiError(401, payload?.ok === false ? payload.error.code : 'unauthenticated', 'auth', 'Authentication required.', payload?.ok === false ? payload.error.message : '');
+  }
+
+  if (!response.ok || payload?.ok === false || payload === null) {
+    const code = payload?.ok === false ? payload.error.code : `http_${response.status}`;
+    const detail = payload?.ok === false ? payload.error.message : '';
+    const safe = safeErrorMessage(response.status, code);
+    throw new ApiError(response.status, code, safe.kind, safe.message, detail);
   }
 
   return payload.data;
