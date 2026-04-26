@@ -6,6 +6,10 @@ services:
     environment:
       CI_ENVIRONMENT: ${CI_ENVIRONMENT:-production}
       APP_BASE_URL: ${APP_BASE_URL:-http://localhost:8080}
+      app.baseURL: ${APP_BASE_URL:-http://localhost:8080}
+      app.forceGlobalSecureRequests: ${APP_FORCE_GLOBAL_SECURE_REQUESTS:-false}
+      app.indexPage: ${APP_INDEX_PAGE-}
+      app.proxyIPs: ${APP_PROXY_IPS-}
       CI_ENCRYPTION_KEY: ${CI_ENCRYPTION_KEY:?Set CI_ENCRYPTION_KEY in .env}
       MARIADB_PASSWORD: ${MARIADB_PASSWORD:?Set MARIADB_PASSWORD in .env}
       ISMENOS_ADMIN_USERNAME: ${ISMENOS_ADMIN_USERNAME:?Set ISMENOS_ADMIN_USERNAME in .env}
@@ -36,7 +40,7 @@ services:
       db:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://localhost/health || exit 1"]
+      test: ["CMD-SHELL", "curl -fsS -H 'X-Forwarded-Proto: https' -H 'Host: localhost' http://localhost/health || exit 1"]
       interval: 30s
       timeout: 5s
       retries: 5

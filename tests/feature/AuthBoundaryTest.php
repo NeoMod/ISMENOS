@@ -30,6 +30,11 @@ final class AuthBoundaryTest extends CIUnitTestCase
         putenv('ISMENOS_ADMIN_USERNAME');
         putenv('ISMENOS_ADMIN_PASSWORD');
         putenv('ISMENOS_ADMIN_PASSWORD_HASH');
+        putenv('APP_BASE_URL');
+        putenv('APP_PROXY_IPS');
+        putenv('app.forceGlobalSecureRequests');
+        putenv('app.indexPage');
+        service('superglobals')->unsetServer('REMOTE_ADDR');
         parent::tearDown();
     }
 
@@ -38,6 +43,7 @@ final class AuthBoundaryTest extends CIUnitTestCase
         $result = $this->call('GET', 'app');
 
         $result->assertRedirectTo('/login');
+        $this->assertStringNotContainsString('/index.php/', (string) $result->getRedirectUrl());
     }
 
     public function testApiMeRequiresLogin(): void
@@ -113,6 +119,31 @@ final class AuthBoundaryTest extends CIUnitTestCase
         $result->assertStatus(401);
     }
 
+    public function testLoginFormRecognizesForwardedHttpsWithoutIndexPhpUrls(): void
+    {
+        putenv('APP_BASE_URL=https://water.example.test');
+        putenv('APP_PROXY_IPS=127.0.0.1');
+        putenv('app.forceGlobalSecureRequests=false');
+        putenv('app.indexPage=');
+
+        service('superglobals')->setServer('REMOTE_ADDR', '127.0.0.1');
+
+        $result = $this
+            ->withHeaders([
+                'Host' => 'water.example.test',
+                'X-Forwarded-Proto' => 'https',
+            ])
+            ->call('GET', 'login');
+
+        $result->assertStatus(200);
+        $result->assertCookie('ismenos_csrf_cookie');
+        $this->assertTrue(service('request')->isSecure());
+        $body = (string) $result->response()->getBody();
+        $this->assertStringContainsString('action="/login"', $body);
+        $this->assertStringNotContainsString('/index.php/', $body);
+
+    }
+
     public function testPublicNfcRouteStillWorksWithoutLoginAndDoesNotExposeProtectedUndoApi(): void
     {
         $tag = (new NfcService())->create(1, [
@@ -126,7 +157,7 @@ final class AuthBoundaryTest extends CIUnitTestCase
         $result = $this->call('GET', 's/' . (string) ($tag['token'] ?? 'missing'));
 
         $result->assertStatus(200);
-        $body = (string) $result->getBody();
+        $body = (string) $result->response()->getBody();
         $this->assertStringContainsString('Logged', $body);
         $this->assertStringNotContainsString('/api/intake/', $body);
         $this->assertStringNotContainsString('Undo', $body);

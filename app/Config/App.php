@@ -40,7 +40,7 @@ class App extends BaseConfig
      * something else. If you have configured your web server to remove this file
      * from your site URIs, set this variable to an empty string.
      */
-    public string $indexPage = 'index.php';
+    public string $indexPage = '';
 
     /**
      * --------------------------------------------------------------------------
@@ -208,5 +208,44 @@ class App extends BaseConfig
         if (is_string($baseUrl) && $baseUrl !== '') {
             $this->baseURL = rtrim($baseUrl, '/') . '/';
         }
+
+        $proxyIps = env('app.proxyIPs', env('APP_PROXY_IPS', ''));
+        if (is_string($proxyIps) && trim($proxyIps) !== '') {
+            $this->proxyIPs = $this->parseProxyIps($proxyIps);
+        }
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function parseProxyIps(string $proxyIps): array
+    {
+        $entries = preg_split('/[\r\n,;]+/', $proxyIps) ?: [];
+        $parsed  = [];
+
+        foreach ($entries as $entry) {
+            $entry = trim($entry);
+            if ($entry === '') {
+                continue;
+            }
+
+            $proxy  = $entry;
+            $header = 'X-Forwarded-For';
+
+            if (str_contains($entry, '=')) {
+                [$proxy, $header] = array_map('trim', explode('=', $entry, 2));
+            } elseif (preg_match('/^(.+?):([A-Za-z][A-Za-z0-9-]*)$/', $entry, $matches) === 1) {
+                $proxy  = trim($matches[1]);
+                $header = trim($matches[2]);
+            }
+
+            if ($proxy === '' || $header === '') {
+                continue;
+            }
+
+            $parsed[$proxy] = $header;
+        }
+
+        return $parsed;
     }
 }

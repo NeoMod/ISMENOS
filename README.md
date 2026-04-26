@@ -21,18 +21,23 @@ Production deploy uses prebuilt image with [`docker-compose.yml`](docker-compose
    - `CI_ENCRYPTION_KEY`
    - `ISMENOS_ADMIN_USERNAME`
    - `ISMENOS_ADMIN_PASSWORD` or `ISMENOS_ADMIN_PASSWORD_HASH`
-3. If browser push is enabled, also set:
+3. If HTTPS terminates at reverse proxy, also set:
+   - `APP_FORCE_GLOBAL_SECURE_REQUESTS=true`
+   - `APP_PROXY_IPS=proxy-ip-or-subnet`
+   - leave `APP_INDEX_PAGE` empty
+   - proxy must send `Host` and `X-Forwarded-Proto=https`
+4. If browser push is enabled, also set:
    - `PUSH_VAPID_SUBJECT`
    - `PUSH_VAPID_PUBLIC_KEY`
    - `PUSH_VAPID_PRIVATE_KEY`
-4. Pull, migrate, start:
+5. Pull, migrate, start:
    ```sh
    docker compose pull
    docker compose up -d db apprise
    docker compose run --rm app php spark migrate --all
    docker compose up -d
    ```
-5. Open `APP_BASE_URL/login` and sign in.
+6. Open `APP_BASE_URL/login` and sign in.
 
 Missing required secrets stop startup early.
 
@@ -42,6 +47,7 @@ ISMENOS uses single-admin session auth.
 
 - `/app` and `/api/*` require login
 - `/health` and `/s/{token}` stay public
+- `/health` stays cookie-free so internal container healthchecks can use it
 - first admin bootstraps from env only when database has no admin yet
 
 Example:
@@ -90,6 +96,16 @@ docker compose exec -T app php spark ismenos:daily-summary
 ```
 
 Run via cron, Unraid User Scripts, systemd timer, or similar every 5 or 15 minutes. Command is duplicate-safe and sends only after each rule's local `send_time`.
+
+## Reverse Proxy
+
+Behind HTTPS reverse proxy:
+
+- set `APP_BASE_URL` to final `https://` URL
+- set `APP_FORCE_GLOBAL_SECURE_REQUESTS=true`
+- set `APP_PROXY_IPS` to proxy IP or subnet list
+- keep `APP_INDEX_PAGE` empty so generated URLs stay clean
+- proxy must send `Host` and `X-Forwarded-Proto=https`
 
 ## Docs
 

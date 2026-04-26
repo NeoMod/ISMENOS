@@ -24,6 +24,9 @@ Minimum production `.env`:
 ```env
 ISMENOS_IMAGE=git.example.com/example/ismenos:v0.2.0-alpha.1
 APP_BASE_URL=https://water.example.com
+APP_FORCE_GLOBAL_SECURE_REQUESTS=true
+APP_PROXY_IPS=127.0.0.1,172.16.0.0/12
+APP_INDEX_PAGE=
 MARIADB_ROOT_PASSWORD=replace-with-long-random-root-password
 MARIADB_PASSWORD=replace-with-long-random-app-db-password
 CI_ENCRYPTION_KEY=replace-with-generated-encryption-key
@@ -100,7 +103,19 @@ server {
 }
 ```
 
-Set `APP_BASE_URL` to final public HTTPS URL.
+Required app settings behind HTTPS proxy:
+
+- `APP_BASE_URL=https://water.example.com`
+- `APP_FORCE_GLOBAL_SECURE_REQUESTS=true`
+- `APP_PROXY_IPS=` proxy IP or subnet list
+- `APP_INDEX_PAGE=` empty
+
+Notes:
+
+- compose maps these into CodeIgniter `app.baseURL`, `app.forceGlobalSecureRequests`, `app.proxyIPs`, and `app.indexPage`
+- proxy must send `Host` and `X-Forwarded-Proto=https`
+- do not disable secure cookies to fix proxy setup
+- `/health` does not start CSRF/session cookies, and compose healthcheck sends forwarded HTTPS header for internal checks
 
 ## Scheduled Jobs
 
@@ -189,6 +204,7 @@ Post-update checks:
 - `docker compose ps`
 - app healthcheck on `/health`
 - admin login still works
+- login and redirects do not include `/index.php`
 - one NFC scan works
 - scheduled job still exists on host
 
@@ -264,6 +280,8 @@ git.example.com/example/ismenos:<tag>
 
 - use HTTPS at reverse proxy
 - keep session cookies secure
+- keep `APP_FORCE_GLOBAL_SECURE_REQUESTS=true` when HTTPS terminates at proxy
+- keep `APP_PROXY_IPS` limited to real proxy IPs/subnets
 - keep `.env` secret
 - startup fails if required secrets are missing
 - `/app` and `/api/*` require admin login
