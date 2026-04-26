@@ -86,10 +86,12 @@ class AddUniqueUndoOfEventIndex extends Migration
             return;
         }
 
+        $tableName = $this->prefixedTable($table);
+
         if ($this->isMySqlFamily()) {
             $this->db->query(sprintf(
                 'ALTER TABLE `%s` DROP INDEX `%s`',
-                $table,
+                $tableName,
                 $name,
             ));
 
@@ -101,10 +103,12 @@ class AddUniqueUndoOfEventIndex extends Migration
 
     private function createUniqueIndex(string $table, string $field, string $name): void
     {
+        $tableName = $this->prefixedTable($table);
+
         if ($this->isMySqlFamily()) {
             $this->db->query(sprintf(
                 'ALTER TABLE `%s` ADD UNIQUE KEY `%s` (`%s`)',
-                $table,
+                $tableName,
                 $name,
                 $field,
             ));
@@ -115,17 +119,19 @@ class AddUniqueUndoOfEventIndex extends Migration
         $this->db->query(sprintf(
             'CREATE UNIQUE INDEX IF NOT EXISTS "%s" ON "%s" ("%s")',
             $name,
-            $table,
+            $tableName,
             $field,
         ));
     }
 
     private function createIndex(string $table, string $field, string $name): void
     {
+        $tableName = $this->prefixedTable($table);
+
         if ($this->isMySqlFamily()) {
             $this->db->query(sprintf(
                 'ALTER TABLE `%s` ADD INDEX `%s` (`%s`)',
-                $table,
+                $tableName,
                 $name,
                 $field,
             ));
@@ -136,7 +142,7 @@ class AddUniqueUndoOfEventIndex extends Migration
         $this->db->query(sprintf(
             'CREATE INDEX IF NOT EXISTS "%s" ON "%s" ("%s")',
             $name,
-            $table,
+            $tableName,
             $field,
         ));
     }
@@ -144,5 +150,10 @@ class AddUniqueUndoOfEventIndex extends Migration
     private function isMySqlFamily(): bool
     {
         return in_array($this->db->DBDriver, ['MySQLi', 'PDO'], true);
+    }
+
+    private function prefixedTable(string $table): string
+    {
+        return $this->db->prefixTable($table);
     }
 }
