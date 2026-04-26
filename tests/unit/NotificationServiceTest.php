@@ -4,6 +4,7 @@ use App\Models\NotificationRuleModel;
 use App\Models\NotificationTargetModel;
 use App\Models\UserModel;
 use App\Services\NotificationService;
+use App\Services\PushNotificationService;
 use App\Services\StatsService;
 use CodeIgniter\Test\CIUnitTestCase;
 
@@ -167,6 +168,20 @@ final class NotificationServiceTest extends CIUnitTestCase
         $this->assertNull($service->rulesState()[0]['last_sent_at']);
     }
 
+    public function testPushDeliveryMarksRuleAsSentWithoutAppriseTarget(): void
+    {
+        $service = $this->makeService(
+            rules: [$this->rule(sendTime: '21:00:00', lastSentAt: null)],
+            now: '2026-04-25 21:00:00+00:00',
+            targets: [],
+            pushSendCount: 1,
+        );
+
+        $this->assertSame(1, $service->sendDailySummary(1));
+        $this->assertSame('2026-04-25 21:00:00', $service->rulesState()[0]['last_sent_at']);
+        $this->assertCount(1, $service->pushMessages());
+    }
+
     /**
      * @param array<int, array<string, mixed>> $rules
      * @param array<int, array<string, mixed>> $users
@@ -178,6 +193,7 @@ final class NotificationServiceTest extends CIUnitTestCase
         string $now = '2026-04-25 21:00:00+00:00',
         bool $sendResult = true,
         ?array $targets = null,
+        int $pushSendCount = 0,
     ): TestNotificationService {
         $ruleModel = new InMemoryNotificationRuleModel($rules);
         $targetModel = new InMemoryNotificationTargetModel($targets ?? [
@@ -191,12 +207,14 @@ final class NotificationServiceTest extends CIUnitTestCase
         ]);
         $userModel = new InMemoryUserModel($users ?? [$this->user()]);
         $statsService = new FakeStatsService();
+        $pushService = new FakePushNotificationService($pushSendCount);
 
         return new TestNotificationService(
             $targetModel,
             $ruleModel,
             $userModel,
             $statsService,
+            $pushService,
             new \DateTimeImmutable($now, new \DateTimeZone('UTC')),
             $sendResult,
         );
@@ -250,10 +268,11 @@ final class TestNotificationService extends NotificationService
         private readonly InMemoryNotificationRuleModel $ruleModel,
         private readonly InMemoryUserModel $userModel,
         private readonly FakeStatsService $statsModel,
+        private readonly FakePushNotificationService $pushService,
         private \DateTimeImmutable $now,
         private bool $sendResult,
     ) {
-        parent::__construct($targetModel, $ruleModel, $userModel, $statsModel);
+        parent::__construct($targetModel, $ruleModel, $userModel, $statsModel, $pushService);
     }
 
     public function setNow(string $now): void
@@ -267,6 +286,14 @@ final class TestNotificationService extends NotificationService
     public function rulesState(): array
     {
         return $this->ruleModel->all();
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    public function pushMessages(): array
+    {
+        return $this->pushService->messages;
     }
 
     protected function currentTime(): \DateTimeImmutable
@@ -283,6 +310,28 @@ final class TestNotificationService extends NotificationService
         ];
 
         return $this->sendResult;
+    }
+}
+
+final class FakePushNotificationService extends PushNotificationService
+{
+    /** @var list<array<string, mixed>> */
+    public array $messages = [];
+
+    public function __construct(private readonly int $sendCount)
+    {
+    }
+
+    public function sendToUser(int $userId, string $title, string $body, array $options = []): int
+    {
+        $this->messages[] = [
+            'user_id' => $userId,
+            'title' => $title,
+            'body' => $body,
+            'options' => $options,
+        ];
+
+        return $this->sendCount;
     }
 }
 

@@ -16,6 +16,7 @@ class NotificationService
         private readonly NotificationRuleModel $rules = new NotificationRuleModel(),
         private readonly UserModel $users = new UserModel(),
         private readonly StatsService $statsService = new StatsService(),
+        private readonly PushNotificationService $pushNotifications = new PushNotificationService(),
     ) {
     }
 
@@ -36,18 +37,9 @@ class NotificationService
                 continue;
             }
 
-            $target = $this->targets
-                ->where('user_id', $userId)
-                ->where('is_enabled', 1)
-                ->find((int) $rule['target_id']);
-
-            if ($target === null) {
-                continue;
-            }
-
             $deliveries[] = [
                 'rule'   => $rule,
-                'target' => $target,
+                'target' => $this->resolveEnabledTarget($userId, $rule),
             ];
         }
 
@@ -64,12 +56,31 @@ class NotificationService
             $stats['totals']['percent'],
         );
 
+        $pushSent = null;
         foreach ($deliveries as $delivery) {
-            if ($this->sendApprise($delivery['target']['service_url'], $title, $body)) {
+            $delivered = false;
+
+            if ($delivery['target'] !== null && $this->sendApprise($delivery['target']['service_url'], $title, $body)) {
                 $sent++;
-                $this->rules->update((int) $delivery['rule']['id'], [
-                    'last_sent_at' => $now->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s'),
+                $delivered = true;
+            }
+
+            if ($pushSent === null) {
+                $pushSent = $this->pushNotifications->sendToUser($userId, $title, $body, [
+                    'topic' => 'daily-summary',
+                    'tag' => 'daily-summary',
+                    'click_path' => '/app/',
+                    'timestamp' => $now->getTimestamp(),
                 ]);
+                $sent += $pushSent;
+            }
+
+            if ($pushSent > 0) {
+                $delivered = true;
+            }
+
+            if ($delivered) {
+                $this->markRuleSent((int) $delivery['rule']['id'], $now);
             }
         }
 
@@ -154,6 +165,30 @@ class NotificationService
         curl_close($ch);
 
         return $status >= 200 && $status < 300;
+    }
+
+    /**
+     * @param array<string, mixed> $rule
+     *
+     * @return array<string, mixed>|null
+     */
+    private function resolveEnabledTarget(int $userId, array $rule): ?array
+    {
+        if (empty($rule['target_id'])) {
+            return null;
+        }
+
+        return $this->targets
+            ->where('user_id', $userId)
+            ->where('is_enabled', 1)
+            ->find((int) $rule['target_id']);
+    }
+
+    private function markRuleSent(int $ruleId, DateTimeImmutable $now): void
+    {
+        $this->rules->update($ruleId, [
+            'last_sent_at' => $now->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s'),
+        ]);
     }
 
     private function normalizeSendTime(mixed $sendTime): string

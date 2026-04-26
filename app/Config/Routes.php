@@ -14,6 +14,10 @@ $routes->group('api', static function ($routes) {
 
     $routes->get('me', 'Api\ProfileController::show');
     $routes->patch('me', 'Api\ProfileController::update', $writeFilter);
+    $routes->get('push/config', 'Api\PushSubscriptionsController::config');
+    $routes->get('push-subscriptions', 'Api\PushSubscriptionsController::index');
+    $routes->post('push-subscriptions', 'Api\PushSubscriptionsController::create', $writeFilter);
+    $routes->delete('push-subscriptions/(:num)', 'Api\PushSubscriptionsController::delete/$1', $writeFilter);
     $routes->get('today', 'Api\TodayController::index');
     $routes->get('history', 'Api\HistoryController::index');
     $routes->get('stats/weekly', 'Api\StatsController::weekly');

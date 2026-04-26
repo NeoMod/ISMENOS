@@ -25,3 +25,43 @@ self.addEventListener('fetch', (event) => {
     })),
   );
 });
+
+self.addEventListener('push', (event) => {
+  let data = {};
+  if (event.data) {
+    try {
+      data = event.data.json();
+    } catch {
+      data = { body: event.data.text() };
+    }
+  }
+  const title = data.title || 'ISMENOS';
+
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body: data.body || '',
+      icon: data.icon || '/favicon.ico',
+      badge: data.badge || '/favicon.ico',
+      tag: data.tag || 'ismenos',
+      data: {
+        url: data.url || '/app/',
+      },
+    }),
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const targetUrl = event.notification.data?.url || '/app/';
+
+  event.waitUntil(
+    clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
+      const existing = clientList.find((client) => 'focus' in client && client.url.includes(targetUrl));
+      if (existing) {
+        return existing.focus();
+      }
+
+      return clients.openWindow(targetUrl);
+    }),
+  );
+});

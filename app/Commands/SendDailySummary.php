@@ -11,7 +11,7 @@ class SendDailySummary extends BaseCommand
 {
     protected $group = 'Ismenos';
     protected $name = 'ismenos:daily-summary';
-    protected $description = 'Send enabled daily water summaries through Apprise.';
+    protected $description = 'Send enabled daily water summaries through configured notification transports.';
 
     public function run(array $params)
     {

@@ -3,23 +3,281 @@
 namespace App\Services;
 
 use App\Models\PushSubscriptionModel;
+use Config\Push;
+use InvalidArgumentException;
+use RuntimeException;
 
 class PushNotificationService
 {
-    public function __construct(private readonly PushSubscriptionModel $subscriptions = new PushSubscriptionModel())
-    {
+    public function __construct(
+        private readonly PushSubscriptionModel $subscriptions = new PushSubscriptionModel(),
+        private readonly Push $config = new Push(),
+    ) {
     }
 
+    /**
+     * @return array<string, mixed>
+     */
+    public function configForClient(): array
+    {
+        return [
+            'enabled' => $this->isConfigured(),
+            'public_key' => $this->config->vapidPublicKey,
+            'default_icon_url' => $this->absoluteUrl($this->config->defaultIconPath),
+            'default_badge_url' => $this->absoluteUrl($this->config->defaultBadgePath),
+            'default_click_url' => $this->absoluteUrl($this->config->defaultClickPath),
+        ];
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    public function listForUser(int $userId): array
+    {
+        return array_map(
+            fn (array $subscription): array => $this->sanitizeSubscription($subscription),
+            $this->subscriptions->where('user_id', $userId)->findAll(),
+        );
+    }
+
+    /**
+     * @param array<string, mixed> $payload
+     *
+     * @return array<string, mixed>
+     */
     public function saveSubscription(int $userId, array $payload, ?string $userAgent = null): array
     {
-        $id = $this->subscriptions->insert([
-            'user_id'    => $userId,
-            'endpoint'   => $payload['endpoint'] ?? '',
-            'p256dh'     => $payload['keys']['p256dh'] ?? '',
-            'auth'       => $payload['keys']['auth'] ?? '',
+        $normalized = $this->normalizeSubscriptionPayload($payload);
+        $existing = $this->subscriptions
+            ->withDeleted()
+            ->where('user_id', $userId)
+            ->where('endpoint', $normalized['endpoint'])
+            ->first();
+
+        if ($existing !== null) {
+            if (! empty($existing['deleted_at'])) {
+                $this->subscriptions->delete((int) $existing['id'], true);
+            } else {
+                $this->subscriptions->update((int) $existing['id'], $normalized + [
+                    'user_id' => $userId,
+                    'user_agent' => $userAgent,
+                ]);
+
+                return $this->sanitizeSubscription($this->subscriptions->find((int) $existing['id']) ?? []);
+            }
+        }
+
+        $id = $this->subscriptions->insert($normalized + [
+            'user_id' => $userId,
             'user_agent' => $userAgent,
         ], true);
 
-        return $this->subscriptions->find($id);
+        return $this->sanitizeSubscription($this->subscriptions->find((int) $id) ?? []);
+    }
+
+    public function deleteSubscription(int $userId, int $id): void
+    {
+        $subscription = $this->subscriptions
+            ->where('user_id', $userId)
+            ->find($id);
+
+        if ($subscription === null) {
+            throw new RuntimeException('Push subscription not found.');
+        }
+
+        $this->subscriptions->delete($id);
+    }
+
+    public function sendToUser(int $userId, string $title, string $body, array $options = []): int
+    {
+        if (! $this->isConfigured()) {
+            return 0;
+        }
+
+        $subscriptions = $this->subscriptions->where('user_id', $userId)->findAll();
+        if ($subscriptions === []) {
+            return 0;
+        }
+
+        $payload = json_encode($this->notificationPayload($title, $body, $options), JSON_UNESCAPED_SLASHES);
+        if ($payload === false) {
+            return 0;
+        }
+
+        $sent = 0;
+        foreach ($this->dispatchNotifications($subscriptions, $payload, $options) as $report) {
+            if (($report['success'] ?? false) === true) {
+                $sent++;
+                continue;
+            }
+
+            if (($report['expired'] ?? false) === true) {
+                $this->deleteByEndpoint($userId, (string) ($report['endpoint'] ?? ''));
+            }
+        }
+
+        return $sent;
+    }
+
+    protected function isConfigured(): bool
+    {
+        return $this->config->enabled
+            && $this->config->vapidPublicKey !== ''
+            && $this->config->vapidPrivateKey !== ''
+            && $this->config->vapidSubject !== '';
+    }
+
+    /**
+     * @param array<int, array<string, mixed>> $subscriptions
+     * @param array<string, mixed> $options
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    protected function dispatchNotifications(array $subscriptions, string $payload, array $options = []): array
+    {
+        $webPush = $this->createWebPushClient($options);
+
+        foreach ($subscriptions as $subscription) {
+            $webPush->queueNotification(
+                \Minishlink\WebPush\Subscription::create([
+                    'endpoint' => $subscription['endpoint'],
+                    'keys' => [
+                        'p256dh' => $subscription['p256dh'],
+                        'auth' => $subscription['auth'],
+                    ],
+                ]),
+                $payload,
+            );
+        }
+
+        $reports = [];
+        foreach ($webPush->flush() as $report) {
+            $reports[] = [
+                'success' => $report->isSuccess(),
+                'endpoint' => $report->getEndpoint(),
+                'expired' => $report->isSubscriptionExpired(),
+                'reason' => $report->getReason(),
+            ];
+        }
+
+        return $reports;
+    }
+
+    /**
+     * @param array<string, mixed> $options
+     */
+    protected function createWebPushClient(array $options = []): \Minishlink\WebPush\WebPush
+    {
+        $auth = [
+            'VAPID' => [
+                'subject' => $this->config->vapidSubject,
+                'publicKey' => $this->config->vapidPublicKey,
+                'privateKey' => $this->config->vapidPrivateKey,
+            ],
+        ];
+
+        $defaultOptions = [
+            'TTL' => (int) ($options['ttl'] ?? $this->config->ttl),
+            'urgency' => (string) ($options['urgency'] ?? $this->config->urgency),
+            'topic' => substr((string) ($options['topic'] ?? 'daily-summary'), 0, 32),
+            'contentType' => 'application/json',
+        ];
+
+        $client = new \Minishlink\WebPush\WebPush($auth, $defaultOptions);
+        $client->setReuseVAPIDHeaders(true);
+
+        return $client;
+    }
+
+    /**
+     * @param array<string, mixed> $payload
+     *
+     * @return array{endpoint:string,p256dh:string,auth:string}
+     */
+    private function normalizeSubscriptionPayload(array $payload): array
+    {
+        $endpoint = trim((string) ($payload['endpoint'] ?? ''));
+        $p256dh = trim((string) (($payload['keys']['p256dh'] ?? null) ?? ''));
+        $auth = trim((string) (($payload['keys']['auth'] ?? null) ?? ''));
+
+        if ($endpoint === '' || filter_var($endpoint, FILTER_VALIDATE_URL) === false) {
+            throw new InvalidArgumentException('endpoint must be valid URL');
+        }
+
+        if ($p256dh === '') {
+            throw new InvalidArgumentException('keys.p256dh is required');
+        }
+
+        if ($auth === '') {
+            throw new InvalidArgumentException('keys.auth is required');
+        }
+
+        return [
+            'endpoint' => $endpoint,
+            'p256dh' => $p256dh,
+            'auth' => $auth,
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $subscription
+     *
+     * @return array<string, mixed>
+     */
+    private function sanitizeSubscription(array $subscription): array
+    {
+        return [
+            'id' => (int) ($subscription['id'] ?? 0),
+            'endpoint' => $subscription['endpoint'] ?? null,
+            'user_agent' => $subscription['user_agent'] ?? null,
+            'created_at' => $subscription['created_at'] ?? null,
+            'updated_at' => $subscription['updated_at'] ?? null,
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $options
+     *
+     * @return array<string, mixed>
+     */
+    private function notificationPayload(string $title, string $body, array $options = []): array
+    {
+        return [
+            'title' => $title,
+            'body' => $body,
+            'icon' => $this->absoluteUrl((string) ($options['icon_path'] ?? $this->config->defaultIconPath)),
+            'badge' => $this->absoluteUrl((string) ($options['badge_path'] ?? $this->config->defaultBadgePath)),
+            'url' => $this->absoluteUrl((string) ($options['click_path'] ?? $this->config->defaultClickPath)),
+            'tag' => (string) ($options['tag'] ?? 'daily-summary'),
+            'timestamp' => (int) (($options['timestamp'] ?? time()) * 1000),
+        ];
+    }
+
+    private function absoluteUrl(string $path): string
+    {
+        if (preg_match('#^https?://#i', $path) === 1) {
+            return $path;
+        }
+
+        $baseUrl = rtrim((string) (getenv('APP_BASE_URL') ?: config('App')->baseURL), '/');
+        $normalized = '/' . ltrim($path, '/');
+
+        return $baseUrl . $normalized;
+    }
+
+    private function deleteByEndpoint(int $userId, string $endpoint): void
+    {
+        if ($endpoint === '') {
+            return;
+        }
+
+        $subscription = $this->subscriptions
+            ->where('user_id', $userId)
+            ->where('endpoint', $endpoint)
+            ->first();
+
+        if ($subscription !== null) {
+            $this->subscriptions->delete((int) $subscription['id']);
+        }
     }
 }

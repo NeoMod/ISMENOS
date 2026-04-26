@@ -44,6 +44,15 @@ The production stack uses one Apache/PHP app container plus MariaDB and Apprise.
 | `NFC_TOKEN_BYTES` | Random bytes used for NFC tokens. Default `12`. |
 | `NOTIFICATIONS_ENABLED` | Enables Apprise sends when `true`. |
 | `APPRISE_API_URL` | Internal Apprise API URL. Default `http://apprise:8000`. |
+| `PUSH_NOTIFICATIONS_ENABLED` | Enables browser push delivery when `true` and VAPID keys are configured. |
+| `PUSH_VAPID_SUBJECT` | VAPID subject. Use `mailto:...` or your public `https://...` app URL. |
+| `PUSH_VAPID_PUBLIC_KEY` | Public VAPID key exposed to browser subscription flow. |
+| `PUSH_VAPID_PRIVATE_KEY` | Private VAPID key used only server-side to send push. |
+| `PUSH_DEFAULT_ICON_PATH` | Default notification icon path. Default `/favicon.ico`. |
+| `PUSH_DEFAULT_BADGE_PATH` | Default notification badge path. Default `/favicon.ico`. |
+| `PUSH_DEFAULT_CLICK_PATH` | Default click target path. Default `/app/`. |
+| `PUSH_TTL` | Push TTL in seconds. Default `300`. |
+| `PUSH_URGENCY` | Push urgency. One of `very-low`, `low`, `normal`, `high`. |
 | `CI_ENCRYPTION_KEY` | CodeIgniter encryption key. Change before deploy. |
 
 Do not hard-code domains in NFC tags or code. Generate links from `APP_BASE_URL`.
@@ -195,6 +204,26 @@ Run command:
 ```sh
 docker compose exec app php spark ismenos:daily-summary
 ```
+
+## Browser Push
+
+Enable backend push delivery:
+
+```env
+PUSH_NOTIFICATIONS_ENABLED=true
+PUSH_VAPID_SUBJECT=https://water.example.com
+PUSH_VAPID_PUBLIC_KEY=...
+PUSH_VAPID_PRIVATE_KEY=...
+```
+
+API routes for PWA subscription flow:
+
+- `GET /api/push/config`
+- `GET /api/push-subscriptions`
+- `POST /api/push-subscriptions`
+- `DELETE /api/push-subscriptions/{id}`
+
+Daily summary now fans out through both enabled Apprise target and registered browser push subscriptions. `notification_rules.last_sent_at` updates only after at least one transport succeeds.
 
 ## Updates
 

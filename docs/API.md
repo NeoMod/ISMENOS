@@ -16,6 +16,10 @@ Errors use:
 
 - `GET /api/me`
 - `PATCH /api/me`
+- `GET /api/push/config`
+- `GET /api/push-subscriptions`
+- `POST /api/push-subscriptions`
+- `DELETE /api/push-subscriptions/{id}`
 
 Profile fields:
 
@@ -24,6 +28,28 @@ Profile fields:
 - `daily_target_ml`
 - `preferred_unit`: `ml` or `oz`
 - `theme`: `light`, `dark`, or `system`
+
+Push config response includes:
+
+- `enabled`
+- `public_key`
+- `default_icon_url`
+- `default_badge_url`
+- `default_click_url`
+
+Create push subscription with browser Push API payload:
+
+```json
+{
+  "endpoint": "https://fcm.googleapis.com/fcm/send/...",
+  "keys": {
+    "p256dh": "...",
+    "auth": "..."
+  }
+}
+```
+
+List responses omit stored key material and return subscription metadata only.
 
 ## Intake
 
