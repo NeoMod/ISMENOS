@@ -20,15 +20,25 @@ require_any_env() {
   fi
 }
 
-require_env "CI_ENCRYPTION_KEY"
-require_env "MARIADB_PASSWORD"
-require_env "ISMENOS_ADMIN_USERNAME"
-require_any_env "ISMENOS_ADMIN_PASSWORD" "ISMENOS_ADMIN_PASSWORD_HASH"
+should_validate_runtime=false
 
-if [[ "${PUSH_NOTIFICATIONS_ENABLED:-false}" == "true" ]]; then
-  require_env "PUSH_VAPID_SUBJECT"
-  require_env "PUSH_VAPID_PUBLIC_KEY"
-  require_env "PUSH_VAPID_PRIVATE_KEY"
+case "${1:-}" in
+  apache2-foreground)
+    should_validate_runtime=true
+    ;;
+esac
+
+if [[ "${should_validate_runtime}" == "true" ]]; then
+  require_env "CI_ENCRYPTION_KEY"
+  require_env "MARIADB_PASSWORD"
+  require_env "ISMENOS_ADMIN_USERNAME"
+  require_any_env "ISMENOS_ADMIN_PASSWORD" "ISMENOS_ADMIN_PASSWORD_HASH"
+
+  if [[ "${PUSH_NOTIFICATIONS_ENABLED:-false}" == "true" ]]; then
+    require_env "PUSH_VAPID_SUBJECT"
+    require_env "PUSH_VAPID_PUBLIC_KEY"
+    require_env "PUSH_VAPID_PRIVATE_KEY"
+  fi
 fi
 
 mkdir -p \
