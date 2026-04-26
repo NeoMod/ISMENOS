@@ -103,6 +103,52 @@ final class PushSubscriptionsApiTest extends CIUnitTestCase
         ]);
     }
 
+    public function testDeleteAllPushSubscriptionsRouteDeletesOnlyCurrentUserSubscriptions(): void
+    {
+        $this->db->table('push_subscriptions')->insertBatch([
+            [
+                'user_id' => 1,
+                'endpoint' => 'https://push.example.test/sub/a',
+                'p256dh' => 'pkey-a',
+                'auth' => 'auth-a',
+            ],
+            [
+                'user_id' => 1,
+                'endpoint' => 'https://push.example.test/sub/b',
+                'p256dh' => 'pkey-b',
+                'auth' => 'auth-b',
+            ],
+            [
+                'user_id' => 2,
+                'endpoint' => 'https://push.example.test/sub/c',
+                'p256dh' => 'pkey-c',
+                'auth' => 'auth-c',
+            ],
+        ]);
+
+        $delete = $this
+            ->withSession($this->authSession())
+            ->withHeaders($this->csrfHeaders())
+            ->call('DELETE', 'api/push-subscriptions');
+
+        $delete->assertStatus(200);
+        $deleteJson = json_decode((string) $delete->getJSON(), true);
+        $this->assertIsArray($deleteJson);
+        $this->assertTrue($deleteJson['ok'] ?? false);
+        $this->assertTrue($deleteJson['data']['deleted'] ?? false);
+        $this->assertSame(2, $deleteJson['data']['count'] ?? null);
+
+        $this->dontSeeInDatabase('push_subscriptions', [
+            'user_id' => 1,
+            'deleted_at' => null,
+        ]);
+        $this->seeInDatabase('push_subscriptions', [
+            'user_id' => 2,
+            'endpoint' => 'https://push.example.test/sub/c',
+            'deleted_at' => null,
+        ]);
+    }
+
     /**
      * @return array<string, mixed>
      */

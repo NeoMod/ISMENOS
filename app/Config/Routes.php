@@ -33,6 +33,7 @@ $routes->group('api', ['filter' => 'authSession'], static function ($routes) {
 
         $routes->patch('me', 'Api\ProfileController::update', $writeFilter);
         $routes->post('push-subscriptions', 'Api\PushSubscriptionsController::create', $writeFilter);
+        $routes->delete('push-subscriptions', 'Api\PushSubscriptionsController::deleteAll', $writeFilter);
         $routes->delete('push-subscriptions/(:num)', 'Api\PushSubscriptionsController::delete/$1', $writeFilter);
 
         $routes->post('intake', 'Api\IntakeController::create', $writeFilter);

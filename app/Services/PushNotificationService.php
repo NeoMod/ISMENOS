@@ -88,6 +88,19 @@ class PushNotificationService
         $this->subscriptions->delete($id);
     }
 
+    public function deleteAllSubscriptions(int $userId): int
+    {
+        $subscriptions = $this->subscriptions
+            ->where('user_id', $userId)
+            ->findAll();
+
+        foreach ($subscriptions as $subscription) {
+            $this->subscriptions->delete((int) $subscription['id']);
+        }
+
+        return count($subscriptions);
+    }
+
     public function sendToUser(int $userId, string $title, string $body, array $options = []): int
     {
         if (! $this->isConfigured()) {

@@ -77,6 +77,7 @@ Optional startup migrations:
 - `AUTO_MIGRATE=false` by default
 - when set to `true`, app container waits for DB, runs `php spark migrate --all`, then starts Apache
 - startup exits on migration failure
+- use it only with tested backups and rollback plan
 - keep manual migrations as default production path until beta confidence is higher
 
 Start app:
@@ -165,6 +166,7 @@ Apprise and browser push are separate:
 
 - `NOTIFICATIONS_ENABLED` and `APPRISE_API_URL` affect only Apprise transport
 - browser push additionally needs VAPID env plus subscription created in Settings
+- Settings supports current-device unsubscribe and remove-all-device cleanup for current user
 
 Useful commands:
 

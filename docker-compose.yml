@@ -10,6 +10,7 @@ services:
       app.forceGlobalSecureRequests: ${APP_FORCE_GLOBAL_SECURE_REQUESTS:-false}
       app.indexPage: ${APP_INDEX_PAGE-}
       app.proxyIPs: ${APP_PROXY_IPS-}
+      AUTO_MIGRATE: ${AUTO_MIGRATE:-false}
       CI_ENCRYPTION_KEY: ${CI_ENCRYPTION_KEY:?Set CI_ENCRYPTION_KEY in .env}
       MARIADB_PASSWORD: ${MARIADB_PASSWORD:?Set MARIADB_PASSWORD in .env}
       ISMENOS_ADMIN_USERNAME: ${ISMENOS_ADMIN_USERNAME:?Set ISMENOS_ADMIN_USERNAME in .env}

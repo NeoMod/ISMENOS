@@ -73,9 +73,8 @@ mkdir -p \
 chown -R www-data:www-data /var/www/html/writable
 
 if [[ "${should_validate_runtime}" == "true" ]] && is_true "${AUTO_MIGRATE:-false}"; then
-  echo "AUTO_MIGRATE enabled. Waiting for database..." >&2
+  echo "AUTO_MIGRATE enabled; running migrations" >&2
   wait_for_database
-  echo "AUTO_MIGRATE running php spark migrate --all" >&2
   php spark migrate --all
 fi
 

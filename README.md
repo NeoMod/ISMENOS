@@ -37,10 +37,11 @@ Production deploy uses prebuilt image with [`docker-compose.yml`](docker-compose
    docker compose run --rm app php spark migrate --all
    docker compose up -d
    ```
+   Optional: set `AUTO_MIGRATE=true` to let app container run migrations during startup instead of running the manual migrate command.
 6. Open `APP_BASE_URL/login` and sign in.
 
 Missing required secrets stop startup early.
-`AUTO_MIGRATE` exists for opt-in container startup migrations, but defaults to `false`. Manual migrate remains recommended alpha path.
+`AUTO_MIGRATE` exists for opt-in container startup migrations, but defaults to `false`. Manual migrate remains recommended path. If enabled, container waits for DB, runs `php spark migrate --all`, and exits on failure. Use it only with backups in place.
 
 ## Admin Login
 
@@ -88,6 +89,7 @@ Apprise and browser push are separate transports.
 
 - `NOTIFICATIONS_ENABLED=true` with `APPRISE_API_URL` enables Apprise sends
 - `PUSH_NOTIFICATIONS_ENABLED=true` plus VAPID keys enables browser push subscriptions in Settings
+- Settings can remove current device subscription or remove all device subscriptions for current user
 - test browser push with `docker compose exec app php spark ismenos:test-push`
 
 Daily summary jobs do not run automatically inside app container. If daily summaries are enabled, operator must schedule:

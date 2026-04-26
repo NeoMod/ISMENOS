@@ -324,6 +324,20 @@ test.beforeEach(async ({ page }) => {
     installMeta();
   });
 
+  await page.addInitScript(() => {
+    const messages: string[] = [];
+
+    Object.defineProperty(window, '__ismenosConfirmMessages', {
+      configurable: true,
+      value: messages,
+    });
+
+    window.confirm = (message?: string) => {
+      messages.push(String(message ?? ''));
+      return true;
+    };
+  });
+
   await mockPushEnvironment(page);
   await mockApi(page);
 });
@@ -588,4 +602,50 @@ test('push ui shows denied permission state', async ({ page }) => {
 
   await page.getByRole('button', { name: 'Subscribe this device' }).click();
   await expect(page.getByText('Notification permission denied. Enable notifications in browser settings and try again.')).toBeVisible();
+});
+
+test('remove all devices deletes all backend subscriptions and unsubscribes current device', async ({ page }) => {
+  const currentEndpoint = 'https://push.example.test/current-device';
+  let deleteAllCalls = 0;
+  let subscriptions = [
+    { id: 7, endpoint: currentEndpoint },
+    { id: 9, endpoint: 'https://push.example.test/other-device' },
+  ];
+
+  await mockPushEnvironment(page, {
+    permission: 'granted',
+    currentEndpoint,
+  });
+
+  await mockApi(page, (method, path) => {
+    if (path === '/api/push-subscriptions' && method === 'GET') {
+      return apiOk({ items: subscriptions });
+    }
+
+    if (path === '/api/push-subscriptions' && method === 'DELETE') {
+      deleteAllCalls += 1;
+      subscriptions = [];
+
+      return apiOk({ deleted: true, count: 2 });
+    }
+
+    return defaultApiResponse(method, path);
+  });
+
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Settings' }).click();
+
+  await expect(page.getByText('2 devices')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Remove all devices' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Remove all devices' }).click();
+
+  expect(deleteAllCalls).toBe(1);
+  await expect(page.getByText('All push subscriptions removed.')).toBeVisible();
+  await expect(page.getByText('No devices')).toBeVisible();
+  await expect(page.getByText('Not subscribed', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Subscribe this device' })).toBeVisible();
+
+  const confirmMessages = await page.evaluate(() => (window as typeof window & { __ismenosConfirmMessages?: string[] }).__ismenosConfirmMessages ?? []);
+  expect(confirmMessages).toContain('Remove all push subscriptions from all devices?');
 });

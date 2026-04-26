@@ -19,6 +19,7 @@ Errors use:
 - `GET /api/push/config`
 - `GET /api/push-subscriptions`
 - `POST /api/push-subscriptions`
+- `DELETE /api/push-subscriptions`
 - `DELETE /api/push-subscriptions/{id}`
 
 Profile fields:
@@ -48,6 +49,8 @@ Create push subscription with browser Push API payload:
   }
 }
 ```
+
+`DELETE /api/push-subscriptions` deletes all push subscriptions for current authenticated user.
 
 List responses omit stored key material and return subscription metadata only.
 

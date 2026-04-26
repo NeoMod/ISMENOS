@@ -340,5 +340,6 @@ export const api = {
   pushConfig: () => request<PushConfig>('/api/push/config'),
   pushSubscriptions: () => request<{ items: PushSubscriptionItem[] }>('/api/push-subscriptions'),
   createPushSubscription: (payload: Record<string, unknown>) => request<{ item: PushSubscriptionItem }>('/api/push-subscriptions', { method: 'POST', body: JSON.stringify(payload) }),
+  deleteAllPushSubscriptions: () => request<{ deleted: boolean; count: number }>('/api/push-subscriptions', { method: 'DELETE' }),
   deletePushSubscription: (id: number) => request<{ deleted: boolean }>(`/api/push-subscriptions/${id}`, { method: 'DELETE' }),
 };

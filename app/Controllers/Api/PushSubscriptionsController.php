@@ -35,4 +35,16 @@ class PushSubscriptionsController extends BaseApiController
             return ['deleted' => true];
         });
     }
+
+    public function deleteAll()
+    {
+        return $this->handle(function () {
+            $deleted = (new PushNotificationService())->deleteAllSubscriptions($this->userId());
+
+            return [
+                'deleted' => true,
+                'count' => $deleted,
+            ];
+        });
+    }
 }

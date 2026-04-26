@@ -744,6 +744,38 @@ async function unsubscribeFromPush() {
   }
 }
 
+async function removeAllPushSubscriptions() {
+  pushLoading.value = true;
+  pushError.value = '';
+  pushNotice.value = '';
+
+  try {
+    if (!window.confirm('Remove all push subscriptions from all devices?')) {
+      return;
+    }
+
+    updatePushSupportState();
+
+    if (pushSupported.value) {
+      const browserSubscription = pushDeviceSubscription.value ?? await syncCurrentDeviceSubscription();
+      if (browserSubscription !== null) {
+        await browserSubscription.unsubscribe();
+      }
+    }
+
+    await api.deleteAllPushSubscriptions();
+    pushDeviceSubscription.value = null;
+    await loadPushState();
+    pushNotice.value = 'All push subscriptions removed.';
+    showToast('success', pushNotice.value);
+  } catch (caught) {
+    pushError.value = errorMessage(caught, 'Push cleanup failed.');
+    showToast('error', pushError.value);
+  } finally {
+    pushLoading.value = false;
+  }
+}
+
 async function runMutation(
   action: string,
   task: () => Promise<void>,
@@ -1076,6 +1108,16 @@ onBeforeUnmount(() => {
                   Unsubscribe this device
                 </button>
               </div>
+              <button
+                v-if="pushAccountSubscriptionCount > 0"
+                class="tap flex w-full items-center justify-center gap-2 rounded-lg border border-rose-300 px-4 font-bold text-rose-700 disabled:cursor-not-allowed disabled:opacity-50 dark:border-rose-800 dark:text-rose-300"
+                type="button"
+                :disabled="pushLoading"
+                @click="removeAllPushSubscriptions"
+              >
+                <Undo2 class="h-5 w-5" />
+                Remove all devices
+              </button>
               <p class="text-sm font-medium text-slate-500 dark:text-slate-400">
                 Permission is requested only after you click Subscribe this device.
               </p>
