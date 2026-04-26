@@ -205,6 +205,53 @@ jobs:
             "${CI_IMAGE}" \
             php spark migrate --all
 
+      - name: Verify MariaDB migration integrity
+        if: ${{ github.ref_type != 'tag' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          sql() {
+            docker exec ismenos-ci-db mariadb -uismenos -pci-password -D ismenos -Nse "$1"
+          }
+
+          expect_eq() {
+            local actual="$1"
+            local expected="$2"
+            local message="$3"
+            if [ "${actual}" != "${expected}" ]; then
+              echo "${message}: expected ${expected}, got ${actual}"
+              exit 1
+            fi
+          }
+
+          echo "Check notification_rules columns"
+          expect_eq "$(sql "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA='ismenos' AND TABLE_NAME='notification_rules' AND COLUMN_NAME='send_time'")" "1" "Missing notification_rules.send_time"
+          expect_eq "$(sql "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA='ismenos' AND TABLE_NAME='notification_rules' AND COLUMN_NAME='timezone'")" "1" "Missing notification_rules.timezone"
+          expect_eq "$(sql "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA='ismenos' AND TABLE_NAME='notification_rules' AND COLUMN_NAME='last_sent_at'")" "1" "Missing notification_rules.last_sent_at"
+
+          echo "Check unique indexes exist"
+          expect_eq "$(sql "SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA='ismenos' AND TABLE_NAME='intake_events' AND COLUMN_NAME='undo_of_event_id' AND NON_UNIQUE=0")" "1" "Missing unique intake_events.undo_of_event_id index"
+          expect_eq "$(sql "SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA='ismenos' AND TABLE_NAME='nfc_tags' AND COLUMN_NAME='token_hash' AND NON_UNIQUE=0")" "1" "Missing unique nfc_tags.token_hash index"
+
+          echo "Check unique undo_of_event_id behavior on MariaDB"
+          sql "INSERT INTO intake_events (user_id, event_time, volume_ml, effective_volume_ml, hydration_factor, source, undo_of_event_id) VALUES (1, '2026-04-26 08:00:00', 250, 250, 1.00, 'manual', NULL)"
+          ORIGINAL_A_ID="$(sql "SELECT id FROM intake_events WHERE user_id=1 AND event_time='2026-04-26 08:00:00' AND volume_ml=250 AND undo_of_event_id IS NULL ORDER BY id DESC LIMIT 1")"
+          sql "INSERT INTO intake_events (user_id, event_time, volume_ml, effective_volume_ml, hydration_factor, source, undo_of_event_id) VALUES (1, '2026-04-26 09:00:00', 300, 300, 1.00, 'manual', NULL)"
+          sql "INSERT INTO intake_events (user_id, event_time, volume_ml, effective_volume_ml, hydration_factor, source, undo_of_event_id) VALUES (1, '2026-04-26 08:05:00', -250, -250, 1.00, 'undo', ${ORIGINAL_A_ID})"
+          if docker exec ismenos-ci-db mariadb -uismenos -pci-password -D ismenos -Nse "INSERT INTO intake_events (user_id, event_time, volume_ml, effective_volume_ml, hydration_factor, source, undo_of_event_id) VALUES (1, '2026-04-26 08:06:00', -250, -250, 1.00, 'undo', ${ORIGINAL_A_ID})"; then
+            echo "Duplicate undo_of_event_id insert unexpectedly succeeded"
+            exit 1
+          fi
+
+          echo "Check unique token_hash behavior on MariaDB"
+          TOKEN_HASH="$(printf 'ci-duplicate-token' | sha256sum | awk '{print $1}')"
+          sql "INSERT INTO nfc_tags (user_id, label, token_hash, action_type, mode, is_enabled) VALUES (1, 'CI tag A', '${TOKEN_HASH}', 'log_intake', 'confirmation_page', 1)"
+          if docker exec ismenos-ci-db mariadb -uismenos -pci-password -D ismenos -Nse "INSERT INTO nfc_tags (user_id, label, token_hash, action_type, mode, is_enabled) VALUES (1, 'CI tag B', '${TOKEN_HASH}', 'log_intake', 'confirmation_page', 1)"; then
+            echo "Duplicate nfc_tags.token_hash insert unexpectedly succeeded"
+            exit 1
+          fi
+
       - name: Publish image
         if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')
         shell: bash
