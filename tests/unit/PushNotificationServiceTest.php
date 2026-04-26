@@ -40,6 +40,19 @@ final class PushNotificationServiceTest extends CIUnitTestCase
         $this->assertSame('new-key', $model->find($first['id'])['p256dh']);
     }
 
+    public function testSaveSubscriptionAcceptsFlatFormEncodedKeyFields(): void
+    {
+        $service = new PushNotificationService(new InMemoryPushSubscriptionModel(), $this->pushConfig());
+
+        $item = $service->saveSubscription(1, [
+            'endpoint' => 'https://push.example.test/sub/form',
+            'keys[p256dh]' => 'form-pkey',
+            'keys[auth]' => 'form-auth',
+        ], 'UA/form');
+
+        $this->assertSame('https://push.example.test/sub/form', $item['endpoint']);
+    }
+
     public function testDeleteSubscriptionRespectsUserScope(): void
     {
         $service = new PushNotificationService(new InMemoryPushSubscriptionModel([

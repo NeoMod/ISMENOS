@@ -197,8 +197,24 @@ class PushNotificationService
     private function normalizeSubscriptionPayload(array $payload): array
     {
         $endpoint = trim((string) ($payload['endpoint'] ?? ''));
-        $p256dh = trim((string) (($payload['keys']['p256dh'] ?? null) ?? ''));
-        $auth = trim((string) (($payload['keys']['auth'] ?? null) ?? ''));
+        $keys = $payload['keys'] ?? [];
+        if (is_string($keys)) {
+            $decoded = json_decode($keys, true);
+            $keys = is_array($decoded) ? $decoded : [];
+        }
+
+        $p256dh = trim((string) (
+            $keys['p256dh']
+            ?? $payload['p256dh']
+            ?? $payload['keys[p256dh]']
+            ?? ''
+        ));
+        $auth = trim((string) (
+            $keys['auth']
+            ?? $payload['auth']
+            ?? $payload['keys[auth]']
+            ?? ''
+        ));
 
         if ($endpoint === '' || filter_var($endpoint, FILTER_VALIDATE_URL) === false) {
             throw new InvalidArgumentException('endpoint must be valid URL');
