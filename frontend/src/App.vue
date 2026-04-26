@@ -147,17 +147,18 @@ function serviceWorkerScope() {
   return import.meta.env.PROD ? '/app/' : '/';
 }
 
-function vapidKeyToUint8Array(key: string): Uint8Array {
+function vapidKeyToArrayBuffer(key: string): ArrayBuffer {
   const padding = '='.repeat((4 - (key.length % 4)) % 4);
   const base64 = (key + padding).replace(/-/g, '+').replace(/_/g, '/');
   const raw = window.atob(base64);
-  const output = new Uint8Array(raw.length);
+  const buffer = new ArrayBuffer(raw.length);
+  const output = new Uint8Array(buffer);
 
   for (let index = 0; index < raw.length; index += 1) {
     output[index] = raw.charCodeAt(index);
   }
 
-  return output;
+  return buffer;
 }
 
 async function registerPushServiceWorker() {
@@ -344,7 +345,7 @@ async function subscribeToPush() {
     if (browserSubscription === null) {
       browserSubscription = await registration.pushManager.subscribe({
         userVisibleOnly: true,
-        applicationServerKey: vapidKeyToUint8Array(pushConfig.value.public_key),
+        applicationServerKey: vapidKeyToArrayBuffer(pushConfig.value.public_key),
       });
     }
 
