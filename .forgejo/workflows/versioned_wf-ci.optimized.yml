@@ -225,14 +225,28 @@ jobs:
             fi
           }
 
+          table_ddl() {
+            docker exec ismenos-ci-db mariadb -uismenos -pci-password -D ismenos -Nse "SHOW CREATE TABLE $1" | awk -F'\t' '{print $2}'
+          }
+
           echo "Check notification_rules columns"
           expect_eq "$(sql "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA='ismenos' AND TABLE_NAME='notification_rules' AND COLUMN_NAME='send_time'")" "1" "Missing notification_rules.send_time"
           expect_eq "$(sql "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA='ismenos' AND TABLE_NAME='notification_rules' AND COLUMN_NAME='timezone'")" "1" "Missing notification_rules.timezone"
           expect_eq "$(sql "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA='ismenos' AND TABLE_NAME='notification_rules' AND COLUMN_NAME='last_sent_at'")" "1" "Missing notification_rules.last_sent_at"
 
           echo "Check unique indexes exist"
-          expect_eq "$(sql "SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA='ismenos' AND TABLE_NAME='intake_events' AND COLUMN_NAME='undo_of_event_id' AND NON_UNIQUE=0")" "1" "Missing unique intake_events.undo_of_event_id index"
-          expect_eq "$(sql "SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA='ismenos' AND TABLE_NAME='nfc_tags' AND COLUMN_NAME='token_hash' AND NON_UNIQUE=0")" "1" "Missing unique nfc_tags.token_hash index"
+          INTAKE_DDL="$(table_ddl intake_events)"
+          NFC_DDL="$(table_ddl nfc_tags)"
+          if ! echo "${INTAKE_DDL}" | grep -Fq 'UNIQUE KEY `unique_undo_of_event_id` (`undo_of_event_id`)'; then
+            echo "Missing unique intake_events.undo_of_event_id index"
+            echo "${INTAKE_DDL}"
+            exit 1
+          fi
+          if ! echo "${NFC_DDL}" | grep -Fq 'UNIQUE KEY `token_hash` (`token_hash`)'; then
+            echo "Missing unique nfc_tags.token_hash index"
+            echo "${NFC_DDL}"
+            exit 1
+          fi
 
           echo "Check unique undo_of_event_id behavior on MariaDB"
           sql "INSERT INTO intake_events (user_id, event_time, volume_ml, effective_volume_ml, hydration_factor, source, undo_of_event_id) VALUES (1, '2026-04-26 08:00:00', 250, 250, 1.00, 'manual', NULL)"
