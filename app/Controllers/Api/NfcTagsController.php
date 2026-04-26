@@ -2,29 +2,29 @@
 
 namespace App\Controllers\Api;
 
-use App\Services\NfcTagService;
+use App\Services\NfcService;
 
 class NfcTagsController extends BaseApiController
 {
     public function index()
     {
-        return $this->handle(fn () => ['items' => (new NfcTagService())->listForUser($this->userId())]);
+        return $this->handle(fn () => ['items' => (new NfcService())->listForUser($this->userId())]);
     }
 
     public function create()
     {
-        return $this->handle(fn () => ['item' => (new NfcTagService())->create($this->userId(), $this->jsonInput())], 201);
+        return $this->handle(fn () => ['item' => (new NfcService())->create($this->userId(), $this->jsonInput())], 201);
     }
 
     public function update(int $id)
     {
-        return $this->handle(fn () => ['item' => (new NfcTagService())->update($this->userId(), $id, $this->jsonInput())]);
+        return $this->handle(fn () => ['item' => (new NfcService())->update($this->userId(), $id, $this->jsonInput())]);
     }
 
     public function delete(int $id)
     {
         return $this->handle(function () use ($id) {
-            (new NfcTagService())->delete($this->userId(), $id);
+            (new NfcService())->delete($this->userId(), $id);
 
             return ['deleted' => true];
         });

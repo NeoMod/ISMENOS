@@ -2,13 +2,13 @@
 
 use App\Models\NfcTagModel;
 use App\Services\IntakeService;
-use App\Services\NfcTagService;
+use App\Services\NfcService;
 use CodeIgniter\Test\CIUnitTestCase;
 
 /**
  * @internal
  */
-final class NfcTagServiceTest extends CIUnitTestCase
+final class NfcServiceTest extends CIUnitTestCase
 {
     public function testCreateCustomUrlTagWithoutCustomUrlFails(): void
     {
@@ -221,9 +221,9 @@ final class NfcTagServiceTest extends CIUnitTestCase
     /**
      * @param array<int, array<string, mixed>> $tags
      */
-    private function makeService(array $tags = [], ?TrackingFakeIntakeService $intakeService = null): NfcTagService
+    private function makeService(array $tags = [], ?TrackingFakeIntakeService $intakeService = null): NfcService
     {
-        return new NfcTagService(
+        return new NfcService(
             new InMemoryNfcTagModel($tags),
             $intakeService ?? new TrackingFakeIntakeService(),
         );

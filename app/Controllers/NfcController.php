@@ -2,7 +2,7 @@
 
 namespace App\Controllers;
 
-use App\Services\NfcTagService;
+use App\Services\NfcService;
 use Throwable;
 
 class NfcController extends BaseController
@@ -10,7 +10,7 @@ class NfcController extends BaseController
     public function scan(string $token)
     {
         try {
-            $result = (new NfcTagService())->scan($token);
+            $result = (new NfcService())->scan($token);
 
             if (isset($result['redirect_url'])) {
                 return redirect()->to($result['redirect_url']);

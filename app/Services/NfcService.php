@@ -6,7 +6,7 @@ use App\Models\NfcTagModel;
 use InvalidArgumentException;
 use RuntimeException;
 
-class NfcTagService
+class NfcService
 {
     private const MODES = [
         'silent_log',
