@@ -130,6 +130,80 @@ final class PushNotificationServiceTest extends CIUnitTestCase
         $this->assertSame('https://water.example.test/app/', $service->lastPayload['url']);
     }
 
+    public function testTestDeliveryForUserReportsMissingConfig(): void
+    {
+        $config = new Push();
+        $config->enabled = false;
+        $service = new PushNotificationService(new InMemoryPushSubscriptionModel(), $config);
+
+        $result = $service->testDeliveryForUser(1);
+
+        $this->assertSame('config_missing', $result['status']);
+        $this->assertSame(0, $result['sent']);
+    }
+
+    public function testTestDeliveryForUserReportsNoSubscriptions(): void
+    {
+        $service = new PushNotificationService(new InMemoryPushSubscriptionModel(), $this->pushConfig());
+
+        $result = $service->testDeliveryForUser(1);
+
+        $this->assertSame('no_subscriptions', $result['status']);
+        $this->assertSame(0, $result['sent']);
+    }
+
+    public function testTestDeliveryForUserReportsSuccess(): void
+    {
+        $service = new TestPushNotificationService(
+            new InMemoryPushSubscriptionModel([
+                [
+                    'id' => 1,
+                    'user_id' => 1,
+                    'endpoint' => 'https://push.example.test/sub/1',
+                    'p256dh' => 'pkey-1',
+                    'auth' => 'akey-1',
+                    'user_agent' => 'UA/1',
+                ],
+            ]),
+            $this->pushConfig(),
+            [
+                ['success' => true, 'endpoint' => 'https://push.example.test/sub/1', 'expired' => false],
+            ],
+        );
+
+        $result = $service->testDeliveryForUser(1);
+
+        $this->assertSame('success', $result['status']);
+        $this->assertSame(1, $result['sent']);
+        $this->assertSame('ISMENOS test push', $service->lastPayload['title']);
+        $this->assertSame('Test push notification from ISMENOS.', $service->lastPayload['body']);
+    }
+
+    public function testTestDeliveryForUserReportsSendFailure(): void
+    {
+        $service = new TestPushNotificationService(
+            new InMemoryPushSubscriptionModel([
+                [
+                    'id' => 1,
+                    'user_id' => 1,
+                    'endpoint' => 'https://push.example.test/sub/1',
+                    'p256dh' => 'pkey-1',
+                    'auth' => 'akey-1',
+                    'user_agent' => 'UA/1',
+                ],
+            ]),
+            $this->pushConfig(),
+            [
+                ['success' => false, 'endpoint' => 'https://push.example.test/sub/1', 'expired' => false],
+            ],
+        );
+
+        $result = $service->testDeliveryForUser(1);
+
+        $this->assertSame('send_failed', $result['status']);
+        $this->assertSame(0, $result['sent']);
+    }
+
     /**
      * @return array<string, mixed>
      */

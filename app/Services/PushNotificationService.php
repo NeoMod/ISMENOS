@@ -119,6 +119,49 @@ class PushNotificationService
         return $sent;
     }
 
+    /**
+     * @return array{status:string,sent:int}
+     */
+    public function testDeliveryForUser(int $userId): array
+    {
+        if (! $this->isConfigured()) {
+            return [
+                'status' => 'config_missing',
+                'sent' => 0,
+            ];
+        }
+
+        if ($this->listForUser($userId) === []) {
+            return [
+                'status' => 'no_subscriptions',
+                'sent' => 0,
+            ];
+        }
+
+        $sent = $this->sendToUser(
+            $userId,
+            'ISMENOS test push',
+            'Test push notification from ISMENOS.',
+            [
+                'click_path' => '/app/settings',
+                'tag' => 'test-push',
+                'topic' => 'test-push',
+            ],
+        );
+
+        if ($sent < 1) {
+            return [
+                'status' => 'send_failed',
+                'sent' => 0,
+            ];
+        }
+
+        return [
+            'status' => 'success',
+            'sent' => $sent,
+        ];
+    }
+
     protected function isConfigured(): bool
     {
         return $this->config->enabled

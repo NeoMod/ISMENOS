@@ -31,56 +31,24 @@ class NotificationService
         $rules = $this->rules->where('user_id', $userId)->findAll();
 
         $sent = 0;
-        $deliveries = [];
         foreach ($rules as $rule) {
             if (! $this->shouldSendDailySummary($rule, $user, $now)) {
                 continue;
             }
 
-            $deliveries[] = [
-                'rule'   => $rule,
-                'target' => $this->resolveEnabledTarget($userId, $rule),
-            ];
-        }
+            $stats = $this->statsService->today($userId);
+            $title = 'ISMENOS daily water summary';
+            $body = sprintf(
+                '%d ml effective of %d ml target (%s%%).',
+                $stats['totals']['effective_volume_ml'],
+                $stats['totals']['target_ml'],
+                $stats['totals']['percent'],
+            );
 
-        if ($deliveries === []) {
-            return 0;
-        }
-
-        $stats = $this->statsService->today($userId);
-        $title = 'ISMENOS daily water summary';
-        $body = sprintf(
-            '%d ml effective of %d ml target (%s%%).',
-            $stats['totals']['effective_volume_ml'],
-            $stats['totals']['target_ml'],
-            $stats['totals']['percent'],
-        );
-
-        $pushSent = null;
-        foreach ($deliveries as $delivery) {
-            $delivered = false;
-
-            if ($delivery['target'] !== null && $this->sendApprise($delivery['target']['service_url'], $title, $body)) {
-                $sent++;
-                $delivered = true;
-            }
-
-            if ($pushSent === null) {
-                $pushSent = $this->pushNotifications->sendToUser($userId, $title, $body, [
-                    'topic' => 'daily-summary',
-                    'tag' => 'daily-summary',
-                    'click_path' => '/app/',
-                    'timestamp' => $now->getTimestamp(),
-                ]);
-                $sent += $pushSent;
-            }
-
-            if ($pushSent > 0) {
-                $delivered = true;
-            }
-
-            if ($delivered) {
-                $this->markRuleSent((int) $delivery['rule']['id'], $now);
+            $deliveryCount = $this->deliverDailySummary($userId, $rule, $title, $body, $now);
+            if ($deliveryCount > 0) {
+                $sent += $deliveryCount;
+                $this->markRuleSent((int) $rule['id'], $now);
             }
         }
 
@@ -184,11 +152,49 @@ class NotificationService
             ->find((int) $rule['target_id']);
     }
 
+    /**
+     * @param array<string, mixed> $rule
+     */
+    private function deliverDailySummary(
+        int $userId,
+        array $rule,
+        string $title,
+        string $body,
+        DateTimeImmutable $now,
+    ): int {
+        $target = $this->resolveEnabledTarget($userId, $rule);
+        if ($target !== null) {
+            return $this->sendApprise($target['service_url'], $title, $body) ? 1 : 0;
+        }
+
+        if (! $this->isPushRule($rule)) {
+            return 0;
+        }
+
+        return $this->pushNotifications->sendToUser($userId, $title, $body, [
+            'topic' => 'daily-summary',
+            'tag' => 'daily-summary',
+            'click_path' => '/app/',
+            'timestamp' => $now->getTimestamp(),
+        ]);
+    }
+
     private function markRuleSent(int $ruleId, DateTimeImmutable $now): void
     {
         $this->rules->update($ruleId, [
             'last_sent_at' => $now->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s'),
         ]);
+    }
+
+    /**
+     * @param array<string, mixed> $rule
+     */
+    private function isPushRule(array $rule): bool
+    {
+        return ! array_key_exists('target_id', $rule)
+            || $rule['target_id'] === null
+            || $rule['target_id'] === ''
+            || (int) $rule['target_id'] === 0;
     }
 
     private function normalizeSendTime(mixed $sendTime): string

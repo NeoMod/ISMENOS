@@ -171,7 +171,7 @@ final class NotificationServiceTest extends CIUnitTestCase
     public function testPushDeliveryMarksRuleAsSentWithoutAppriseTarget(): void
     {
         $service = $this->makeService(
-            rules: [$this->rule(sendTime: '21:00:00', lastSentAt: null)],
+            rules: [$this->rule(sendTime: '21:00:00', lastSentAt: null, targetId: null)],
             now: '2026-04-25 21:00:00+00:00',
             targets: [],
             pushSendCount: 1,
@@ -180,6 +180,19 @@ final class NotificationServiceTest extends CIUnitTestCase
         $this->assertSame(1, $service->sendDailySummary(1));
         $this->assertSame('2026-04-25 21:00:00', $service->rulesState()[0]['last_sent_at']);
         $this->assertCount(1, $service->pushMessages());
+    }
+
+    public function testAppriseRuleDoesNotAlsoTriggerPushDelivery(): void
+    {
+        $service = $this->makeService(
+            rules: [$this->rule(sendTime: '21:00:00', targetId: 10)],
+            now: '2026-04-25 21:00:00+00:00',
+            pushSendCount: 1,
+        );
+
+        $this->assertSame(1, $service->sendDailySummary(1));
+        $this->assertCount(1, $service->sentMessages);
+        $this->assertCount(0, $service->pushMessages());
     }
 
     /**
@@ -229,11 +242,12 @@ final class NotificationServiceTest extends CIUnitTestCase
         string $sendTime = '21:00:00',
         ?string $timezone = 'UTC',
         ?string $lastSentAt = null,
+        ?int $targetId = 10,
     ): array {
         return [
             'id' => 20,
             'user_id' => 1,
-            'target_id' => 10,
+            'target_id' => $targetId,
             'rule_type' => $ruleType,
             'is_enabled' => $isEnabled,
             'send_time' => $sendTime,

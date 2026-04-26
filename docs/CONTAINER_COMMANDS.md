@@ -93,6 +93,26 @@ docker compose -f docker-compose.dev.yml run --rm \
 
 If not enabled, command prints `Apprise smoke test skipped` and exits 0.
 
+## Manual Push Smoke Test
+
+After browser subscribes, send one real web push through backend:
+
+```sh
+docker compose -f docker-compose.dev.yml run --rm app php spark ismenos:test-push
+```
+
+Optional explicit user:
+
+```sh
+docker compose -f docker-compose.dev.yml run --rm app php spark ismenos:test-push 1
+```
+
+Command prints clear status for:
+- success
+- missing or disabled push config
+- no active subscriptions
+- send failure
+
 Migrations are explicit. Compose does not run them automatically.
 
 ## Full Alpha Gate
