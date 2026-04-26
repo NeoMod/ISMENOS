@@ -6,6 +6,7 @@ import {
   CupSoda,
   Download,
   Droplet,
+  Bell,
   History,
   Home,
   Milk,
@@ -18,11 +19,12 @@ import {
   Undo2,
   UserRound,
 } from 'lucide-vue-next';
-import { api, type Container, type DrinkType, type IntakeEvent, type NfcTag, type Profile, type QuickAction, type StatsPayload } from './api';
+import { api, type Container, type DrinkType, type IntakeEvent, type NfcTag, type Profile, type PushConfig, type PushSubscriptionItem, type QuickAction, type StatsPayload } from './api';
 import ProgressRing from './components/ProgressRing.vue';
 import WeeklyChart from './components/WeeklyChart.vue';
 
 type Tab = 'today' | 'history' | 'stats' | 'settings';
+type PushPermissionState = NotificationPermission | 'unsupported';
 
 const activeTab = ref<Tab>('today');
 const loading = ref(true);
@@ -52,6 +54,13 @@ const quickActions = ref<QuickAction[]>([
 const drinkTypes = ref<DrinkType[]>([{ id: 1, name: 'Water', hydration_factor: 1, color: '#1479f2', is_default: 1 }]);
 const containers = ref<Container[]>([]);
 const nfcTags = ref<NfcTag[]>([]);
+const pushConfig = ref<PushConfig | null>(null);
+const pushSubscriptions = ref<PushSubscriptionItem[]>([]);
+const pushLoading = ref(false);
+const pushError = ref('');
+const pushNotice = ref('');
+const pushSupported = ref(false);
+const pushPermission = ref<PushPermissionState>('unsupported');
 
 const customOpen = ref(false);
 const customVolume = ref(300);
@@ -77,6 +86,14 @@ const activeEvents = computed(() => today.value.events.filter((event) => event.v
 const lastUndoable = computed(() => today.value.events.find((event) => event.volume_ml > 0 && !event.undone_at));
 const volumeQuickActions = computed(() => quickActions.value.filter((item) => item.volume_ml));
 const enabledContainers = computed(() => containers.value.filter((item) => item.is_enabled && item.capacity_ml));
+const pushConfigured = computed(() => Boolean(pushConfig.value?.enabled && pushConfig.value.public_key));
+const pushIsSubscribed = computed(() => pushSubscriptions.value.length > 0);
+const pushSupportLabel = computed(() => (pushSupported.value ? 'Supported' : 'Unsupported'));
+const pushPermissionLabel = computed(() => {
+  if (pushPermission.value === 'unsupported') return 'Unsupported';
+  return pushPermission.value.charAt(0).toUpperCase() + pushPermission.value.slice(1);
+});
+const pushSubscriptionLabel = computed(() => (pushIsSubscribed.value ? 'Subscribed' : 'Not subscribed'));
 
 const tabs: Array<{ id: Tab; label: string; icon: typeof Home }> = [
   { id: 'today', label: 'Today', icon: Home },
@@ -112,6 +129,69 @@ function demoStats(): StatsPayload {
       { id: 1, event_time: new Date(Date.now() - 7200_000).toISOString(), volume_ml: 100, effective_volume_ml: 100, drink_type_id: 1, drink_type_name: 'Water', hydration_factor: 1, source: 'quick_action', quick_action_label: 'Sip' },
     ],
   };
+}
+
+function updatePushSupportState() {
+  pushSupported.value = window.isSecureContext
+    && 'Notification' in window
+    && 'serviceWorker' in navigator
+    && 'PushManager' in window;
+  pushPermission.value = 'Notification' in window ? Notification.permission : 'unsupported';
+}
+
+function serviceWorkerPath() {
+  return import.meta.env.PROD ? '/app/sw.js' : '/sw.js';
+}
+
+function serviceWorkerScope() {
+  return import.meta.env.PROD ? '/app/' : '/';
+}
+
+function vapidKeyToUint8Array(key: string): Uint8Array {
+  const padding = '='.repeat((4 - (key.length % 4)) % 4);
+  const base64 = (key + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const raw = window.atob(base64);
+  const output = new Uint8Array(raw.length);
+
+  for (let index = 0; index < raw.length; index += 1) {
+    output[index] = raw.charCodeAt(index);
+  }
+
+  return output;
+}
+
+async function registerPushServiceWorker() {
+  if (!pushSupported.value) {
+    throw new Error('Browser does not support push notifications.');
+  }
+
+  const registration = await navigator.serviceWorker.register(serviceWorkerPath(), {
+    scope: serviceWorkerScope(),
+  });
+  await navigator.serviceWorker.ready;
+
+  return registration;
+}
+
+async function loadPushState() {
+  updatePushSupportState();
+  pushLoading.value = true;
+  pushError.value = '';
+
+  try {
+    const [configData, subscriptionsData] = await Promise.all([
+      api.pushConfig(),
+      api.pushSubscriptions(),
+    ]);
+    pushConfig.value = configData;
+    pushSubscriptions.value = subscriptionsData.items;
+  } catch (caught) {
+    pushConfig.value = null;
+    pushSubscriptions.value = [];
+    pushError.value = caught instanceof Error ? caught.message : 'Push status unavailable';
+  } finally {
+    pushLoading.value = false;
+  }
 }
 
 async function loadAll() {
@@ -221,6 +301,107 @@ async function createNfcTag() {
   });
 }
 
+async function subscribeToPush() {
+  pushLoading.value = true;
+  pushError.value = '';
+  pushNotice.value = '';
+
+  try {
+    updatePushSupportState();
+
+    if (!pushSupported.value) {
+      throw new Error('Push notifications are not supported in this browser or context.');
+    }
+
+    if (pushConfig.value === null) {
+      await loadPushState();
+    }
+
+    if (!pushConfigured.value || !pushConfig.value) {
+      throw new Error('Push notifications are not configured on server. Missing VAPID config.');
+    }
+
+    if (pushPermission.value === 'denied') {
+      throw new Error('Notification permission denied. Enable notifications in browser settings and try again.');
+    }
+
+    if (pushPermission.value !== 'granted') {
+      const permission = await Notification.requestPermission();
+      pushPermission.value = permission;
+
+      if (permission === 'denied') {
+        throw new Error('Notification permission denied. Enable notifications in browser settings and try again.');
+      }
+
+      if (permission !== 'granted') {
+        throw new Error('Notification permission was not granted.');
+      }
+    }
+
+    const registration = await registerPushServiceWorker();
+    let browserSubscription = await registration.pushManager.getSubscription();
+
+    if (browserSubscription === null) {
+      browserSubscription = await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: vapidKeyToUint8Array(pushConfig.value.public_key),
+      });
+    }
+
+    const payload = browserSubscription.toJSON() as Record<string, unknown>;
+    if (!payload.endpoint) {
+      throw new Error('Browser returned invalid push subscription payload.');
+    }
+
+    await api.createPushSubscription(payload);
+    await loadPushState();
+    pushNotice.value = 'Push notifications enabled.';
+  } catch (caught) {
+    pushError.value = caught instanceof Error ? caught.message : 'Push subscription failed';
+  } finally {
+    pushLoading.value = false;
+  }
+}
+
+async function unsubscribeFromPush() {
+  pushLoading.value = true;
+  pushError.value = '';
+  pushNotice.value = '';
+
+  try {
+    updatePushSupportState();
+
+    if (!pushSupported.value) {
+      throw new Error('Push notifications are not supported in this browser or context.');
+    }
+
+    const registration = await navigator.serviceWorker.getRegistration(serviceWorkerScope())
+      ?? await navigator.serviceWorker.getRegistration();
+    const browserSubscription = registration ? await registration.pushManager.getSubscription() : null;
+    const endpoint = browserSubscription?.endpoint ?? null;
+    const backendSubscription = pushSubscriptions.value.find((item) => item.endpoint === endpoint)
+      ?? pushSubscriptions.value[0]
+      ?? null;
+
+    if (backendSubscription === null) {
+      throw new Error('No backend push subscription found to remove.');
+    }
+
+    await api.deletePushSubscription(backendSubscription.id);
+
+    if (browserSubscription !== null) {
+      await browserSubscription.unsubscribe();
+    }
+
+    await loadPushState();
+    pushNotice.value = 'Push notifications disabled.';
+  } catch (caught) {
+    pushError.value = caught instanceof Error ? caught.message : 'Push unsubscribe failed';
+  } finally {
+    pushLoading.value = false;
+  }
+}
+
 async function runMutation(task: () => Promise<void>) {
   saving.value = true;
   error.value = '';
@@ -257,7 +438,9 @@ function quickIcon(action: QuickAction) {
 
 onMounted(() => {
   systemDark.value = window.matchMedia('(prefers-color-scheme: dark)').matches;
+  updatePushSupportState();
   loadAll();
+  loadPushState();
 });
 </script>
 
@@ -430,6 +613,48 @@ onMounted(() => {
                 <Save class="h-5 w-5" />
                 Save
               </button>
+            </div>
+          </div>
+
+          <div class="rounded-lg border border-slate-200 bg-white p-4 shadow-calm dark:border-slate-800 dark:bg-slate-900">
+            <h2 class="mb-4 flex items-center gap-2 text-lg font-extrabold"><Bell class="h-5 w-5 text-water" /> Notifications</h2>
+            <div class="space-y-3">
+              <div v-if="pushError" class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100">
+                {{ pushError }}
+              </div>
+              <div v-if="pushNotice" class="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-100">
+                {{ pushNotice }}
+              </div>
+              <div class="grid grid-cols-1 gap-2 text-sm sm:grid-cols-3">
+                <div class="rounded-lg bg-slate-50 px-3 py-3 dark:bg-slate-800">
+                  <p class="text-xs font-semibold uppercase tracking-normal text-slate-500 dark:text-slate-400">Support</p>
+                  <p class="mt-1 font-bold">{{ pushSupportLabel }}</p>
+                </div>
+                <div class="rounded-lg bg-slate-50 px-3 py-3 dark:bg-slate-800">
+                  <p class="text-xs font-semibold uppercase tracking-normal text-slate-500 dark:text-slate-400">Permission</p>
+                  <p class="mt-1 font-bold">{{ pushPermissionLabel }}</p>
+                </div>
+                <div class="rounded-lg bg-slate-50 px-3 py-3 dark:bg-slate-800">
+                  <p class="text-xs font-semibold uppercase tracking-normal text-slate-500 dark:text-slate-400">Subscription</p>
+                  <p class="mt-1 font-bold">{{ pushSubscriptionLabel }}</p>
+                </div>
+              </div>
+              <p v-if="pushConfig && !pushConfigured" class="text-sm font-medium text-slate-500 dark:text-slate-400">
+                Server push config missing or disabled. Subscribe will fail until VAPID config is set.
+              </p>
+              <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <button class="tap flex w-full items-center justify-center gap-2 rounded-lg bg-water px-4 font-bold text-white disabled:cursor-not-allowed disabled:opacity-50" type="button" :disabled="pushLoading" @click="subscribeToPush">
+                  <Bell class="h-5 w-5" />
+                  {{ pushLoading ? 'Working…' : 'Subscribe' }}
+                </button>
+                <button v-if="pushIsSubscribed" class="tap flex w-full items-center justify-center gap-2 rounded-lg border border-slate-300 px-4 font-bold dark:border-slate-700" type="button" :disabled="pushLoading" @click="unsubscribeFromPush">
+                  <Undo2 class="h-5 w-5" />
+                  Unsubscribe
+                </button>
+              </div>
+              <p class="text-sm font-medium text-slate-500 dark:text-slate-400">
+                Permission is requested only after you click Subscribe.
+              </p>
             </div>
           </div>
 

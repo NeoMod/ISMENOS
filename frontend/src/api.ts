@@ -80,6 +80,22 @@ export type NfcTag = {
   token?: string;
 };
 
+export type PushConfig = {
+  enabled: boolean;
+  public_key: string;
+  default_icon_url: string;
+  default_badge_url: string;
+  default_click_url: string;
+};
+
+export type PushSubscriptionItem = {
+  id: number;
+  endpoint: string;
+  user_agent?: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+};
+
 type Envelope<T> = { ok: true; data: T } | { ok: false; error: { code: string; message: string } };
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
@@ -115,4 +131,8 @@ export const api = {
   containers: () => request<{ items: Container[] }>('/api/containers'),
   nfcTags: () => request<{ items: NfcTag[] }>('/api/nfc-tags'),
   createNfcTag: (payload: Record<string, unknown>) => request<{ item: NfcTag }>('/api/nfc-tags', { method: 'POST', body: JSON.stringify(payload) }),
+  pushConfig: () => request<PushConfig>('/api/push/config'),
+  pushSubscriptions: () => request<{ items: PushSubscriptionItem[] }>('/api/push-subscriptions'),
+  createPushSubscription: (payload: Record<string, unknown>) => request<{ item: PushSubscriptionItem }>('/api/push-subscriptions', { method: 'POST', body: JSON.stringify(payload) }),
+  deletePushSubscription: (id: number) => request<{ deleted: boolean }>(`/api/push-subscriptions/${id}`, { method: 'DELETE' }),
 };

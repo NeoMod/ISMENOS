@@ -145,6 +145,36 @@ async function mockApi(page: Page): Promise<void> {
       });
     }
 
+    if (path === '/api/push/config') {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          ok: true,
+          data: {
+            enabled: true,
+            public_key: 'BOr7i27L4exampleFakePublicKeyForSmoke1234567890abcd',
+            default_icon_url: 'http://127.0.0.1:4173/icon.svg',
+            default_badge_url: 'http://127.0.0.1:4173/icon.svg',
+            default_click_url: 'http://127.0.0.1:4173/app/',
+          },
+        }),
+      });
+    }
+
+    if (path === '/api/push-subscriptions') {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          ok: true,
+          data: {
+            items: [],
+          },
+        }),
+      });
+    }
+
     return route.fulfill({
       status: 200,
       contentType: 'application/json',
@@ -179,6 +209,11 @@ test('nfc page visible from settings', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Settings' }).click();
 
+  await expect(page.getByRole('heading', { name: 'Notifications' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Subscribe' })).toBeVisible();
+  await expect(page.getByText('Support')).toBeVisible();
+  await expect(page.getByText('Permission')).toBeVisible();
+  await expect(page.getByText('Subscription')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'NFC' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Create NFC tag' })).toBeVisible();
 });
