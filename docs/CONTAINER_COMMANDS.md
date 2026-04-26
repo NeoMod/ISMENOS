@@ -46,6 +46,15 @@ docker compose -f docker-compose.dev.yml run --rm --no-deps app npm --prefix fro
 docker compose -f docker-compose.dev.yml run --rm --no-deps app npm --prefix frontend run build
 ```
 
+## Frontend Smoke Tests
+
+Install Chromium once, then run Playwright smoke suite:
+
+```sh
+docker compose -f docker-compose.dev.yml run --rm --no-deps app npm --prefix frontend exec playwright install --with-deps chromium
+docker compose -f docker-compose.dev.yml run --rm --no-deps app npm --prefix frontend run test:smoke
+```
+
 ## Docker Image Build Test
 
 ```sh
