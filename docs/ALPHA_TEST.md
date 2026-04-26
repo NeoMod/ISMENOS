@@ -7,7 +7,7 @@ Use Docker/Dev Containers only. Do not require host PHP, Composer, Node, npm, or
 - [ ] Fresh clone works from Forgejo.
 - [ ] `.env.example` copies to `.env`.
 - [ ] `.env` contains alpha-only secrets, never committed.
-- [ ] `docker compose build` succeeds.
+- [ ] `docker compose pull` succeeds for pinned `ISMENOS_IMAGE`.
 - [ ] `docker compose up -d db` starts MariaDB healthy.
 - [ ] `docker compose up -d app apprise` starts app and Apprise.
 - [ ] App healthcheck reaches `http://localhost:8080/health`.
@@ -27,6 +27,7 @@ Use Docker/Dev Containers only. Do not require host PHP, Composer, Node, npm, or
 - [ ] `./vendor/bin/phpunit` passes inside container.
 - [ ] `npm --prefix frontend run typecheck` passes inside container.
 - [ ] `npm --prefix frontend run build` passes inside container.
+- [ ] `docker compose -f docker-compose.yml -f docker-compose.dev.yml build app` passes for local dev build path.
 - [ ] `docker build --target app -t ismenos:alpha-test -f docker/php/Dockerfile .` passes.
 
 ## Migrations

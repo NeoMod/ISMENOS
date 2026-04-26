@@ -5,6 +5,7 @@
 Set environment:
 
 ```env
+ISMENOS_IMAGE=git.example.com/example/ismenos:v0.2.0-alpha.1
 APP_BASE_URL=https://water.example.com
 MARIADB_ROOT_PASSWORD=replace-with-long-random-root-password
 MARIADB_PASSWORD=replace-with-long-random-app-db-password
@@ -15,6 +16,7 @@ ISMENOS_ADMIN_PASSWORD=replace-with-long-admin-password
 
 Required before startup:
 
+- `ISMENOS_IMAGE`
 - `MARIADB_ROOT_PASSWORD`
 - `MARIADB_PASSWORD`
 - `CI_ENCRYPTION_KEY`
@@ -29,14 +31,16 @@ Also required when browser push is enabled:
 
 Compose now fails fast when required secrets are missing. Do not treat placeholder values in `.env.example` as safe.
 
-Start:
+Pull and start:
 
 ```sh
-docker compose build
+docker compose pull
 docker compose up -d db apprise
 docker compose run --rm app php spark migrate --all
 docker compose up -d
 ```
+
+`docker-compose.yml` is deploy-from-image only. It does not build source. Use `docker-compose.dev.yml` for local source builds.
 
 Open `APP_BASE_URL`.
 
@@ -103,7 +107,7 @@ scripts/restore-db.sh backups/ismenos-YYYYmmdd-HHMMSS.sql
 ```sh
 scripts/backup-db.sh
 git pull
-docker compose build
+docker compose pull
 docker compose run --rm app php spark migrate --all
 docker compose up -d
 ```

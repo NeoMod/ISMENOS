@@ -1,6 +1,8 @@
 services:
   app:
     build:
+      context: .
+      dockerfile: docker/php/Dockerfile
       target: dev
     environment:
       CI_ENVIRONMENT: development

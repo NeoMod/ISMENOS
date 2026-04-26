@@ -16,6 +16,7 @@ Production deploy uses [`docker-compose.yml`](docker-compose.yml).
 
 1. Copy `.env.example` to `.env`.
 2. Set required values before startup:
+   - `ISMENOS_IMAGE=git.example.com/example/ismenos:v0.2.0-alpha.1` or your pinned release image
    - `APP_BASE_URL=https://water.example.com`
    - `MARIADB_ROOT_PASSWORD`
    - `MARIADB_PASSWORD`
@@ -26,16 +27,16 @@ Production deploy uses [`docker-compose.yml`](docker-compose.yml).
    - `PUSH_VAPID_SUBJECT`
    - `PUSH_VAPID_PUBLIC_KEY`
    - `PUSH_VAPID_PRIVATE_KEY`
-4. Start stack:
+4. Pull and start stack:
    ```sh
-   docker compose build
+   docker compose pull
    docker compose up -d db apprise
    docker compose run --rm app php spark migrate --all
    docker compose up -d
    ```
 5. Open `APP_BASE_URL/login` and sign in.
 
-ISMENOS no longer ships fallback secret defaults in Compose. Missing required secrets now stop startup early.
+Production compose deploys prebuilt image only. It does not build source locally. Missing required secrets still stop startup early.
 
 Production stack contains:
 
@@ -52,6 +53,7 @@ Frontend is built into `public/app` in container, then served through CodeIgnite
 | `APP_BASE_URL` | Canonical public URL for generated links, including NFC links. |
 | `ISMENOS_HTTP_PORT` | Host HTTP port exposed by Compose. Default `8080`. |
 | `ISMENOS_FRONTEND_PORT` | Optional Vite dev server port for dev override profile. Default `5173`. |
+| `ISMENOS_IMAGE` | Required production image reference used by `docker-compose.yml`. Pin release tag or digest. |
 | `MARIADB_DATABASE` | Database name. Default `ismenos`. |
 | `MARIADB_USER` | Database user. Default `ismenos`. |
 | `MARIADB_PASSWORD` | Required secret. Compose fails if missing or empty. |
@@ -232,6 +234,7 @@ docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
 
 `docker-compose.dev.yml` is dev-only override. It keeps auth, CSRF, and route protection enabled. It adds:
 
+- local source build from `docker/php/Dockerfile` with `target: dev`
 - bind mounts for live code editing
 - `dev` PHP image target with Node/npm tooling inside `app`
 - separate dev volumes for MariaDB, writable data, and Apprise config
@@ -248,6 +251,11 @@ docker compose -f docker-compose.yml -f docker-compose.dev.yml run --rm app npm 
 docker compose -f docker-compose.yml -f docker-compose.dev.yml run --rm app php spark migrate --all
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d app
 ```
+
+Production deploy and development build are intentionally separate:
+
+- `docker-compose.yml`: deploy prebuilt `ISMENOS_IMAGE`
+- `docker-compose.dev.yml`: local build override for coding, tests, hot reload
 
 Optional Vite hot reload:
 
@@ -319,7 +327,7 @@ Keep off-host copies of SQL dumps and `.env`.
 ```sh
 scripts/backup-db.sh
 git pull
-docker compose build
+docker compose pull
 docker compose run --rm app php spark migrate --all
 docker compose up -d
 ```
