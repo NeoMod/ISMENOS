@@ -1,0 +1,80 @@
+# ISMENOS Beta Test Checklist
+
+Use real deploy where possible. Prefer real phones, real browsers, and pinned prebuilt image.
+
+## Deploy
+
+- [ ] Fresh clone works from Forgejo.
+- [ ] `.env.example` copies to `.env`.
+- [ ] `.env` contains beta-only secrets and pinned `ISMENOS_IMAGE`.
+- [ ] `docker compose pull` succeeds.
+- [ ] `docker compose up -d db apprise` starts dependencies healthy.
+- [ ] `docker compose run --rm app php spark migrate --all` succeeds.
+- [ ] `docker compose up -d app` starts healthy app.
+- [ ] Reverse proxy reaches `/health`.
+- [ ] `APP_BASE_URL` generates correct absolute NFC links.
+
+## Admin Login
+
+- [ ] Login page opens at `/login`.
+- [ ] First admin bootstrap works from env when DB has no admin.
+- [ ] Existing admin login works after restart.
+- [ ] `/app` requires session login.
+- [ ] `/api/*` requires session login.
+
+## Android NFC
+
+- [ ] NFC tag creation returns short `/s/{token}` URL.
+- [ ] Raw token is shown only once at creation.
+- [ ] Android-written tag scans reliably.
+- [ ] `silent_log` shows minimal page and returns to dashboard.
+- [ ] `confirmation_page` shows logged amount and dashboard link.
+- [ ] `dashboard_redirect` redirects correctly.
+- [ ] `custom_url_redirect` redirects correctly.
+- [ ] Disabled tag fails safely.
+- [ ] Repeated scans hit rate limit when abused.
+
+## Undo
+
+- [ ] Dashboard undo works.
+- [ ] Dedicated NFC tag with `action_type=undo_last` works if configured.
+- [ ] Undo creates linked negative event.
+- [ ] Original event remains in history.
+- [ ] Double undo does not double subtract.
+
+## Notifications
+
+- [ ] Browser push subscription works from Settings.
+- [ ] `php spark ismenos:test-push` sends test browser notification.
+- [ ] Optional Apprise target sends when enabled.
+- [ ] Apprise and browser push can both be enabled together.
+- [ ] Daily summary command runs manually.
+- [ ] Scheduled daily summary remains duplicate-safe across repeated runs.
+
+## Scheduled Jobs
+
+- [ ] Host scheduler exists for `php spark ismenos:daily-summary`.
+- [ ] Cron, systemd timer, Unraid script, or equivalent runs every 5 or 15 minutes.
+- [ ] App container does not rely on internal cron.
+
+## Backup / Restore
+
+- [ ] `scripts/backup-db.sh` creates usable dump.
+- [ ] `scripts/restore-db.sh <dump>` restores clean system.
+- [ ] Restored app opens.
+- [ ] Restored login works.
+- [ ] Restored totals match pre-backup totals.
+
+## Upgrade Path
+
+- [ ] Update to newer pinned image with `docker compose pull`.
+- [ ] Migrations run cleanly.
+- [ ] Existing login, NFC, and stats still work after upgrade.
+- [ ] Rollback image pin is documented and tested.
+
+## Browser / Device Matrix
+
+- [ ] Android Chrome works.
+- [ ] At least one non-Chromium desktop browser works for dashboard flows.
+- [ ] Push unsupported or denied state fails gracefully.
+- [ ] Mobile layout remains usable on common phone viewport.

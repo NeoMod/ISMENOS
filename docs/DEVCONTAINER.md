@@ -39,4 +39,4 @@ npm --prefix frontend run typecheck
 npm --prefix frontend run build
 ```
 
-Do not run host PHP/npm commands for alpha validation.
+Do not run host PHP/npm commands for validation.

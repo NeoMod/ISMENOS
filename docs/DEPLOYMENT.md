@@ -1,8 +1,25 @@
 # ISMENOS Deployment
 
-## Docker Compose
+Detailed production operations guide for Docker Compose deploys.
 
-Set environment:
+## Deployment Model
+
+- `docker-compose.yml` deploys prebuilt image only
+- `docker-compose.dev.yml` is dev-only and builds source locally
+- admin UI lives at `/app`
+- API lives at `/api/*`
+- public NFC route lives at `/s/{token}`
+
+Recommended production flow:
+
+1. Pin `ISMENOS_IMAGE` to release tag or digest.
+2. Keep `.env` outside version control.
+3. Backup database before upgrades or rollbacks.
+4. Run migrations explicitly.
+
+## Required Environment
+
+Minimum production `.env`:
 
 ```env
 ISMENOS_IMAGE=git.example.com/example/ismenos:v0.2.0-alpha.1
@@ -29,22 +46,7 @@ Also required when browser push is enabled:
 - `PUSH_VAPID_PUBLIC_KEY`
 - `PUSH_VAPID_PRIVATE_KEY`
 
-Compose now fails fast when required secrets are missing. Do not treat placeholder values in `.env.example` as safe.
-
-Pull and start:
-
-```sh
-docker compose pull
-docker compose up -d db apprise
-docker compose run --rm app php spark migrate --all
-docker compose up -d
-```
-
-`docker-compose.yml` is deploy-from-image only. It does not build source. Use `docker-compose.dev.yml` for local source builds.
-
-Open `APP_BASE_URL`.
-
-Then sign in at `APP_BASE_URL/login`. If no admin exists yet, app bootstraps first single-admin account from env.
+Safe defaults remain only for non-secrets such as `ISMENOS_HTTP_PORT`, `NOTIFICATIONS_ENABLED=false`, `APPRISE_API_URL=http://apprise:8000`, and `TZ=UTC`.
 
 Generate encryption key:
 
@@ -52,57 +54,127 @@ Generate encryption key:
 docker compose run --rm app php spark key:generate --show
 ```
 
-## Services
+## First Deploy
 
-- `app`: PHP 8.3 Apache CodeIgniter app with document root `/public`.
-- `db`: MariaDB 11.4.
-- `apprise`: notification backend.
+Pull and start dependencies:
+
+```sh
+docker compose pull
+docker compose up -d db apprise
+```
+
+Run migrations:
+
+```sh
+docker compose run --rm app php spark migrate --all
+```
+
+Start app:
+
+```sh
+docker compose up -d
+```
+
+Open `APP_BASE_URL/login`.
+
+If no admin exists yet, first login bootstraps admin from env. No default password exists.
 
 ## Reverse Proxy
 
-Put your TLS proxy in front of the Compose app port:
+Put HTTPS reverse proxy in front of ISMENOS app port.
+
+Example Nginx:
 
 ```nginx
-location / {
-    proxy_pass http://127.0.0.1:8080;
-    proxy_set_header Host $host;
-    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-    proxy_set_header X-Forwarded-Proto https;
+server {
+    listen 443 ssl http2;
+    server_name water.example.com;
+
+    location / {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+    }
 }
 ```
 
-Set `APP_BASE_URL` to the public HTTPS URL.
+Set `APP_BASE_URL` to final public HTTPS URL.
 
-Reverse proxy is still recommended for TLS and optional outer access control, but admin UI/API no longer rely on proxy-only protection.
+## Scheduled Jobs
 
-## Dev Container
+Daily summaries do not run automatically inside app container.
 
-Use VS Code Dev Containers:
+If daily summaries are used, operator must schedule:
 
 ```sh
-cp .env.example .env
-code .
+docker compose exec -T app php spark ismenos:daily-summary
 ```
 
-Then run `Dev Containers: Reopen in Container`. See `docs/DEVCONTAINER.md`.
+Run every 5 or 15 minutes from:
 
-## Container Validation
+- cron
+- systemd timer
+- Unraid User Scripts
+- another host scheduler
 
-All alpha validation commands are in `docs/CONTAINER_COMMANDS.md`.
+Behavior:
 
-## Backups
+- duplicate-safe
+- sends only after each enabled rule's local `send_time`
+- one summary per rule per local day
+
+Timezone fallback order:
+
+- `notification_rules.timezone`
+- user profile timezone
+- app timezone from `Config\App`
+
+Example cron:
+
+```cron
+*/15 * * * * cd /opt/ismenos && docker compose exec -T app php spark ismenos:daily-summary
+```
+
+## Notifications
+
+Apprise and browser push are separate:
+
+- `NOTIFICATIONS_ENABLED` and `APPRISE_API_URL` affect only Apprise transport
+- browser push additionally needs VAPID env plus subscription created in Settings
+
+Useful commands:
+
+```sh
+docker compose exec app php spark ismenos:daily-summary
+docker compose exec app php spark ismenos:test-push
+docker compose exec app php spark ismenos:test-push 1
+```
+
+## Backup And Restore
+
+Create SQL backup:
 
 ```sh
 scripts/backup-db.sh
 ```
 
-Restore:
+Restore backup:
 
 ```sh
 scripts/restore-db.sh backups/ismenos-YYYYmmdd-HHMMSS.sql
 ```
 
+Operational rules:
+
+- keep off-host copies of SQL dumps and `.env`
+- verify restore on non-production system before relying on it
+- take backup before image change, migration, or rollback
+
 ## Updates
+
+Standard update:
 
 ```sh
 scripts/backup-db.sh
@@ -112,96 +184,90 @@ docker compose run --rm app php spark migrate --all
 docker compose up -d
 ```
 
+Post-update checks:
+
+- `docker compose ps`
+- app healthcheck on `/health`
+- admin login still works
+- one NFC scan works
+- scheduled job still exists on host
+
+## Rollback
+
+Rollback is image-pin plus database discipline.
+
+1. Keep previous known-good `ISMENOS_IMAGE` tag or digest.
+2. Take backup before upgrade.
+3. If rollback needed, set `.env` back to previous image.
+4. `docker compose pull && docker compose up -d`
+5. If schema or data changed incompatibly, restore DB backup taken before upgrade.
+
+Do not assume image rollback alone is safe after schema changes. Validate restore path during beta.
+
 ## Image Tags
 
-Forgejo Actions publishes container images only on `main` and semver tags.
+Registry policy:
 
-- `main` builds, tests, runs migration checks, then publishes `edge` and `sha-<shortsha>`.
-- Semver tags do not rebuild. They promote existing `sha-<shortsha>` image from same commit.
-- `v1.2.3` publishes `v1.2.3`, `1.2.3`, and `latest`.
-- `v1.2.3-alpha` publishes `v1.2.3-alpha` and `1.2.3-alpha`, but not `latest`.
-- Non-main branches run checks but do not publish.
+- `edge` tracks `main`
+- `sha-<shortsha>` tracks exact build
+- prerelease tags publish prerelease names only
+- `latest` should be treated as stable only
 
-The Dockerfile includes OCI labels for title, description, license, version, revision, creation time, and source URL.
+Current behavior:
 
-## Forgejo CI Registry Config
+- `main` publishes `edge` and `sha-<shortsha>`
+- stable semver tags publish `latest`
+- prerelease semver tags such as `v1.2.3-alpha.1` do not publish `latest`
 
-Set these Forgejo Actions repository variables:
+## Forgejo Registry Pattern
 
-- `CI_DOCKER_HOST`: remote Docker-in-Docker endpoint used by CI, for example `tcp://172.23.0.2:2375`
-- `REGISTRY_PUSH_HOST`: LAN registry endpoint used for `docker login` and `docker push`
-- `REGISTRY_PUBLIC_HOST`: canonical public registry hostname used by deployment tools
-- `IMAGE_PATH`: optional full image path after host, for example `example/ismenos`
-- `IMAGE_NAMESPACE`: optional namespace fallback when `IMAGE_PATH` is not set
+ISMENOS CI uses LAN-push / public-pull registry split.
 
-Set these Forgejo Actions repository secrets:
+Repository variables:
+
+- `CI_DOCKER_HOST`
+- `REGISTRY_PUSH_HOST`
+- `REGISTRY_PUBLIC_HOST`
+- `IMAGE_PATH`
+- `IMAGE_NAMESPACE`
+
+Repository secrets:
 
 - `REGISTRY_USERNAME`
 - `REGISTRY_TOKEN`
 
-Resolution order for image path:
+Pattern:
 
-- `IMAGE_PATH`
-- `IMAGE_NAMESPACE/<repo-name>`
-- `GITHUB_REPOSITORY`
+- CI pushes to LAN-visible `REGISTRY_PUSH_HOST`
+- operators and deployment tools pull from `REGISTRY_PUBLIC_HOST`
+- both must point to same Forgejo registry backend
 
-Example with current LAN-push/public-pull pattern:
+Example:
 
 - `REGISTRY_PUSH_HOST=192.0.2.10:3205`
 - `REGISTRY_PUBLIC_HOST=git.example.com`
 - `IMAGE_PATH=example/ismenos`
 
-CI will push `192.0.2.10:3205/example/ismenos:latest`.
-Deployment can pull `git.example.com/example/ismenos:latest`.
+CI push name:
 
-This works only when `REGISTRY_PUSH_HOST` and `REGISTRY_PUBLIC_HOST` point at same Forgejo registry backend.
+```text
+192.0.2.10:3205/example/ismenos:<tag>
+```
 
-Release tag flow:
+Deployment pull name:
 
-- push commit to `main`
-- wait for CI to publish `edge` and `sha-<shortsha>`
-- push semver tag on same commit
-- tag workflow pulls `${PUBLIC_IMAGE}:sha-<shortsha>`, retags locally, then pushes via `${REGISTRY_PUSH_HOST}`
-
-If release tag runs before matching sha image exists, workflow fails with:
-
-`Missing sha image. Push main first, wait for CI to publish sha tag, then push release tag.`
-
-## Runner And DinD Notes
-
-- Keep CI talking to remote DinD through `CI_DOCKER_HOST`. Do not hard-code runner IPs in workflow.
-- Keep Docker push on `REGISTRY_PUSH_HOST`. Do not switch image upload back to Cloudflare-proxied public hostname.
-- If `REGISTRY_PUSH_HOST` is plain HTTP or self-signed inside LAN, runner DinD must trust it or list it as insecure registry.
-- DNS or routing from DinD must reach `REGISTRY_PUSH_HOST` directly over LAN.
-- Portainer and other deploy tools should keep using `REGISTRY_PUBLIC_HOST` as pull hostname.
-
-## Daily Summary Cron
-
-Run every 5 or 15 minutes from host scheduler. Command is safe to run frequently: each enabled `daily_summary` rule sends only after its local `send_time`, and only once per local date.
-
-Timezone fallback order for each rule:
-
-- `notification_rules.timezone`
-- user profile timezone
-- app timezone from `Config\App`
-
-Example every 15 minutes:
-
-```cron
-*/15 * * * * cd /opt/ismenos && docker compose exec -T app php spark ismenos:daily-summary
+```text
+git.example.com/example/ismenos:<tag>
 ```
 
 ## Security Notes
 
-- Use HTTPS at the reverse proxy.
-- Keep session cookies secure.
-- Set strong database passwords and encryption key.
-- Required secrets missing from Compose env now stop container startup early.
-- Set `ISMENOS_ADMIN_USERNAME` and `ISMENOS_ADMIN_PASSWORD` or `ISMENOS_ADMIN_PASSWORD_HASH`.
-- `NOTIFICATIONS_ENABLED` and `APPRISE_API_URL` control only Apprise transport.
-- Browser push is separate. It also needs VAPID env plus browser subscription from Settings.
-- `/app` and `/api/*` require admin login.
-- `/health` and `/s/{token}` stay public.
-- API writes and NFC scans use rate limit filters.
-- API writes also require CSRF protection.
-- NFC scan pages stay public and intentionally minimal. They do not expose protected admin APIs.
+- use HTTPS at reverse proxy
+- keep session cookies secure
+- keep `.env` secret
+- startup fails if required secrets are missing
+- `/app` and `/api/*` require admin login
+- `/health` and `/s/{token}` stay public
+- API writes require CSRF protection
+- API writes and NFC scans are rate-limited
+- public NFC pages are intentionally minimal and do not expose admin controls

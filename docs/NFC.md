@@ -1,65 +1,83 @@
 # ISMENOS NFC
 
-NFC tags contain only short URLs:
+NFC tags should contain only short public URLs:
 
 ```text
 https://your-domain.example/s/{token}
 ```
 
-Never encode user id, volume, drink type, or action metadata into the URL. The server resolves the token hash to `nfc_tags`.
+Never encode user id, volume, drink type, or action metadata into URL. Server resolves token hash to stored NFC record.
 
 ## Token Storage
 
-- Raw token is generated once.
-- API returns raw token and `short_url` only on create.
-- Database stores `sha256(token)` in `nfc_tags.token_hash`.
-- Later API list responses omit token material.
+- raw token is generated once
+- API returns raw token and `short_url` only at create time
+- database stores only `sha256(token)` in `nfc_tags.token_hash`
+- later API list responses do not expose raw token
+
+## Public Route
+
+- route is `GET /s/{token}`
+- route stays public for low-friction scans
+- public NFC pages are intentionally minimal
+- public NFC pages do not expose admin controls or protected APIs
 
 ## Scan Modes
 
 `silent_log`
 
-- Logs directly.
-- Returns minimal mobile page.
-- Attempts vibration and short beep when supported.
-- Redirects back to dashboard after a short delay.
+- logs intake
+- shows minimal confirmation page
+- attempts vibration and beep when supported
+- redirects back to dashboard shortly after
 
 `confirmation_page`
 
-- Logs directly.
-- Shows logged amount.
-- Shows undo button.
-- Shows dashboard button.
+- logs intake
+- shows logged amount
+- shows dashboard link
+- does not expose public undo button
 
 `dashboard_redirect`
 
-- Redirects to `APP_BASE_URL`.
+- redirects to `APP_BASE_URL`
 
 `custom_url_redirect`
 
-- Redirects to configured `custom_url`.
+- redirects to configured `custom_url`
 
 ## Actions
 
 `log_intake`
 
-- Logs configured quick action, direct volume, drink type, and optional container.
+- logs configured quick action or direct volume
 
 `undo_last`
 
-- Creates an undo event for the latest active intake event.
-- Useful for a dedicated NFC undo tag.
+- creates safe undo event for latest active intake event
+- useful for dedicated NFC undo tag
 
 `custom_url`
 
-- Redirects to configured custom URL.
+- redirects to configured custom URL
+
+## Undo Guidance
+
+Undo is handled by compensating event, not destructive delete.
+
+Supported undo paths:
+
+- admin dashboard undo
+- dedicated NFC tag using `action_type=undo_last`
+
+Public confirmation pages should be treated as view-only confirmation, not admin control surface.
 
 ## Writing Tags
 
-1. Open ISMENOS PWA.
-2. Go to Settings.
+1. Sign in to ISMENOS.
+2. Open Settings.
 3. Create NFC tag.
-4. Copy the returned `short_url`.
-5. Write that URL to the NFC tag with an Android NFC writing app.
+4. Copy returned `short_url`.
+5. Write that URL to NFC tag with Android NFC writing app.
 
-If the URL is lost, delete the NFC record and create a new one. Raw token cannot be recovered.
+If URL is lost, create new tag. Raw token cannot be recovered later.

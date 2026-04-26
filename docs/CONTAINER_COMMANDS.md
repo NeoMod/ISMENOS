@@ -70,10 +70,10 @@ docker compose -f docker-compose.yml -f docker-compose.dev.yml run --rm --no-dep
 ```sh
 docker build \
   --target app \
-  --build-arg VERSION=alpha-test \
+  --build-arg VERSION=validation-test \
   --build-arg REVISION=local \
   --build-arg CREATED="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-  -t ismenos:alpha-test \
+  -t ismenos:validation-test \
   -f docker/php/Dockerfile .
 ```
 
@@ -123,7 +123,7 @@ Command prints clear status for:
 
 Migrations are explicit. Compose does not run them automatically.
 
-## Full Alpha Gate
+## Full Validation Gate
 
 ```sh
 docker compose -f docker-compose.yml -f docker-compose.dev.yml run --rm --no-deps app composer install --no-interaction --prefer-dist
@@ -132,6 +132,6 @@ docker compose -f docker-compose.yml -f docker-compose.dev.yml run --rm --no-dep
 docker compose -f docker-compose.yml -f docker-compose.dev.yml run --rm --no-deps app ./vendor/bin/phpunit
 docker compose -f docker-compose.yml -f docker-compose.dev.yml run --rm --no-deps app npm --prefix frontend run typecheck
 docker compose -f docker-compose.yml -f docker-compose.dev.yml run --rm --no-deps app npm --prefix frontend run build
-docker build --target app -t ismenos:alpha-test -f docker/php/Dockerfile .
+docker build --target app -t ismenos:validation-test -f docker/php/Dockerfile .
 docker compose -f docker-compose.yml -f docker-compose.dev.yml run --rm app php spark migrate --all
 ```
