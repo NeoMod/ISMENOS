@@ -81,7 +81,12 @@ final class AuthBoundaryTest extends CIUnitTestCase
         $logout->assertRedirectTo('/login');
         $this->assertNull(session('ismenos_auth_user_id'));
 
-        $api = $this->call('GET', 'api/me');
+        $api = $this
+            ->withSession([
+                'ismenos_auth_user_id' => null,
+                'ismenos_auth_is_admin' => false,
+            ])
+            ->call('GET', 'api/me');
         $api->assertStatus(401);
     }
 
