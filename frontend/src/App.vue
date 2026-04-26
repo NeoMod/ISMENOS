@@ -115,7 +115,6 @@ const pushOtherDeviceCount = computed(() => Math.max(
   pushAccountSubscriptionCount.value - (pushCurrentBackendSubscription.value ? 1 : 0),
   0,
 ));
-const pushSupportLabel = computed(() => (pushSupported.value ? 'Supported' : 'Unsupported'));
 const pushPermissionLabel = computed(() => {
   if (pushPermission.value === 'unsupported') return 'Unsupported';
   return pushPermission.value.charAt(0).toUpperCase() + pushPermission.value.slice(1);
@@ -1047,22 +1046,18 @@ onBeforeUnmount(() => {
               <div v-if="pushNotice" class="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-100" role="status">
                 {{ pushNotice }}
               </div>
-              <div class="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
-                <div class="rounded-lg bg-slate-50 px-3 py-3 dark:bg-slate-800">
-                  <p class="text-xs font-semibold uppercase tracking-normal text-slate-500 dark:text-slate-400">Support</p>
-                  <p class="mt-1 font-bold">{{ pushSupportLabel }}</p>
+              <div class="space-y-2 text-sm">
+                <div class="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-3 dark:bg-slate-800">
+                  <p class="font-semibold text-slate-500 dark:text-slate-400">Permission</p>
+                  <p class="font-bold">{{ pushPermissionLabel }}</p>
                 </div>
-                <div class="rounded-lg bg-slate-50 px-3 py-3 dark:bg-slate-800">
-                  <p class="text-xs font-semibold uppercase tracking-normal text-slate-500 dark:text-slate-400">Permission</p>
-                  <p class="mt-1 font-bold">{{ pushPermissionLabel }}</p>
+                <div class="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-3 dark:bg-slate-800">
+                  <p class="font-semibold text-slate-500 dark:text-slate-400">This device</p>
+                  <p class="font-bold">{{ pushDeviceLabel }}</p>
                 </div>
-                <div class="rounded-lg bg-slate-50 px-3 py-3 dark:bg-slate-800">
-                  <p class="text-xs font-semibold uppercase tracking-normal text-slate-500 dark:text-slate-400">This device</p>
-                  <p class="mt-1 font-bold">{{ pushDeviceLabel }}</p>
-                </div>
-                <div class="rounded-lg bg-slate-50 px-3 py-3 dark:bg-slate-800">
-                  <p class="text-xs font-semibold uppercase tracking-normal text-slate-500 dark:text-slate-400">Account</p>
-                  <p class="mt-1 font-bold">{{ pushAccountLabel }}</p>
+                <div class="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-3 dark:bg-slate-800">
+                  <p class="font-semibold text-slate-500 dark:text-slate-400">Account subscriptions</p>
+                  <p class="font-bold">{{ pushAccountLabel }}</p>
                 </div>
               </div>
               <p v-if="pushAccountNotice" class="text-sm font-medium text-slate-500 dark:text-slate-400">
@@ -1074,15 +1069,15 @@ onBeforeUnmount(() => {
               <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <button v-if="!pushDeviceIsSubscribed" class="tap flex w-full items-center justify-center gap-2 rounded-lg bg-water px-4 font-bold text-white disabled:cursor-not-allowed disabled:opacity-50" type="button" :disabled="pushLoading" @click="subscribeToPush">
                   <Bell class="h-5 w-5" />
-                  {{ pushLoading ? 'Working…' : 'Subscribe' }}
+                  {{ pushLoading ? 'Working…' : 'Subscribe this device' }}
                 </button>
                 <button v-if="pushDeviceIsSubscribed" class="tap flex w-full items-center justify-center gap-2 rounded-lg border border-slate-300 px-4 font-bold dark:border-slate-700" type="button" :disabled="pushLoading" @click="unsubscribeFromPush">
                   <Undo2 class="h-5 w-5" />
-                  Unsubscribe
+                  Unsubscribe this device
                 </button>
               </div>
               <p class="text-sm font-medium text-slate-500 dark:text-slate-400">
-                Permission is requested only after you click Subscribe.
+                Permission is requested only after you click Subscribe this device.
               </p>
             </div>
           </div>

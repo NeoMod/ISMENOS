@@ -348,11 +348,10 @@ test('nfc page visible from settings', async ({ page }) => {
   await page.getByRole('button', { name: 'Settings' }).click();
 
   await expect(page.getByRole('heading', { name: 'Notifications' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Subscribe' })).toBeVisible();
-  await expect(page.getByText('Support')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Subscribe this device' })).toBeVisible();
   await expect(page.getByText('Permission')).toBeVisible();
   await expect(page.getByText('This device')).toBeVisible();
-  await expect(page.getByText('Account')).toBeVisible();
+  await expect(page.getByText('Account subscriptions')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'NFC' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Create NFC tag' })).toBeVisible();
 });
@@ -515,11 +514,11 @@ test('push ui shows account subscribed but current device not subscribed', async
   await expect(page.getByText('Default')).toBeVisible();
   await expect(page.getByText('This device')).toBeVisible();
   await expect(page.getByText('Not subscribed', { exact: true })).toBeVisible();
-  await expect(page.getByText('Account')).toBeVisible();
+  await expect(page.getByText('Account subscriptions')).toBeVisible();
   await expect(page.getByText('1 device')).toBeVisible();
   await expect(page.getByText('Subscribed on another device.')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Subscribe' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Unsubscribe' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Subscribe this device' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Unsubscribe this device' })).toHaveCount(0);
 });
 
 test('push ui shows current device subscribed and unsubscribe removes matching backend subscription only', async ({ page }) => {
@@ -564,10 +563,10 @@ test('push ui shows current device subscribed and unsubscribe removes matching b
   await expect(page.getByText('Subscribed', { exact: true })).toBeVisible();
   await expect(page.getByText('2 devices')).toBeVisible();
   await expect(page.getByText('Also subscribed on 1 other device.')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Subscribe' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Unsubscribe' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Subscribe this device' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Unsubscribe this device' })).toBeVisible();
 
-  await page.getByRole('button', { name: 'Unsubscribe' }).click();
+  await page.getByRole('button', { name: 'Unsubscribe this device' }).click();
 
   expect(deletedId).toBe(7);
   await expect(page.getByText('Push notifications disabled on this device.')).toBeVisible();
@@ -585,8 +584,8 @@ test('push ui shows denied permission state', async ({ page }) => {
 
   await expect(page.getByText('Denied')).toBeVisible();
   await expect(page.getByText('Not subscribed', { exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Subscribe' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Subscribe this device' })).toBeVisible();
 
-  await page.getByRole('button', { name: 'Subscribe' }).click();
+  await page.getByRole('button', { name: 'Subscribe this device' }).click();
   await expect(page.getByText('Notification permission denied. Enable notifications in browser settings and try again.')).toBeVisible();
 });
