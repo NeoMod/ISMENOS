@@ -125,7 +125,7 @@ class CreateIsmenosSchema extends Migration
         ]);
         $this->forge->addKey('id', true);
         $this->forge->addKey(['user_id', 'event_time']);
-        $this->forge->addKey('undo_of_event_id');
+        $this->forge->addUniqueKey('undo_of_event_id', 'unique_undo_of_event_id');
         $this->forge->addForeignKey('user_id', 'users', 'id', 'CASCADE', 'CASCADE');
         $this->forge->addForeignKey('drink_type_id', 'drink_types', 'id', 'SET NULL', 'CASCADE');
         $this->forge->addForeignKey('container_id', 'containers', 'id', 'SET NULL', 'CASCADE');
