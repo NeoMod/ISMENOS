@@ -30,6 +30,7 @@ class AppShellController extends BaseController
         $csrfMeta = implode(PHP_EOL, [
             sprintf('<meta name="ismenos-csrf-header" content="%s">', esc(csrf_header(), 'attr')),
             sprintf('<meta name="ismenos-csrf-cookie" content="%s">', esc($security->cookieName, 'attr')),
+            sprintf('<meta name="ismenos-csrf-token" content="%s">', esc(csrf_hash(), 'attr')),
         ]);
 
         if (str_contains($html, '</head>')) {

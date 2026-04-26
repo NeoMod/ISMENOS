@@ -2,12 +2,12 @@
 <html lang="en">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <title>ISMENOS Login</title>
     <style>
         :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
-        body { min-height: 100vh; margin: 0; display: grid; place-items: center; background: #f8fafc; color: #0f172a; }
-        main { width: min(420px, calc(100vw - 32px)); background: white; border-radius: 16px; padding: 24px; box-shadow: 0 12px 40px rgba(15, 23, 42, .12); }
+        body { min-height: 100dvh; margin: 0; display: grid; place-items: center; box-sizing: border-box; padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom)); background: #f8fafc; color: #0f172a; overflow-x: hidden; }
+        main { width: min(420px, 100%); max-height: calc(100dvh - 32px); overflow: auto; background: white; border-radius: 16px; padding: 24px; box-shadow: 0 12px 40px rgba(15, 23, 42, .12); }
         h1 { margin: 0 0 8px; font-size: 28px; }
         p { margin: 0 0 16px; color: #475569; }
         label { display: block; margin-bottom: 14px; font-weight: 600; }
@@ -15,6 +15,9 @@
         button { width: 100%; min-height: 50px; border: 0; border-radius: 10px; background: #0f172a; color: white; font: inherit; font-weight: 700; }
         .error { margin-bottom: 16px; padding: 12px 14px; border-radius: 10px; background: #fef2f2; color: #991b1b; font-weight: 600; }
         .hint { margin-top: 16px; padding: 12px 14px; border-radius: 10px; background: #fff7ed; color: #9a3412; font-size: 14px; }
+        @media (max-height: 720px) {
+            body { place-items: start center; }
+        }
         @media (prefers-color-scheme: dark) {
             body { background: #020617; color: #f8fafc; }
             main { background: #0f172a; box-shadow: none; }

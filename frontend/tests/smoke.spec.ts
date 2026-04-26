@@ -222,6 +222,26 @@ async function mockApi(page: Page, override?: ApiOverride): Promise<void> {
 }
 
 test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    const installMeta = () => {
+      const ensureMeta = (name: string, content: string) => {
+        let meta = document.querySelector(`meta[name="${name}"]`) as HTMLMetaElement | null;
+        if (meta === null) {
+          meta = document.createElement('meta');
+          meta.name = name;
+          (document.head ?? document.documentElement).appendChild(meta);
+        }
+
+        meta.content = content;
+      };
+
+      ensureMeta('ismenos-csrf-header', 'X-CSRF-TOKEN');
+      ensureMeta('ismenos-csrf-token', 'csrf-initial');
+    };
+
+    installMeta();
+  });
+
   await mockApi(page);
 });
 
@@ -308,4 +328,69 @@ test('successful profile save shows success feedback', async ({ page }) => {
   await page.getByRole('button', { name: 'Save' }).click();
 
   await expect(page.getByText('Profile saved.')).toBeVisible();
+});
+
+test('frontend helper sends csrf header and uses rotated token on next write', async ({ page }) => {
+  let writeCount = 0;
+
+  await page.route('**/api/intake', async (route) => {
+    writeCount += 1;
+
+    expect(route.request().headers()['x-csrf-token']).toBe(writeCount === 1 ? 'csrf-initial' : 'csrf-rotated-1');
+
+    await route.fulfill({
+      status: 201,
+      contentType: 'application/json',
+      headers: {
+        'X-ISMENOS-CSRF-TOKEN': writeCount === 1 ? 'csrf-rotated-1' : 'csrf-rotated-2',
+      },
+      body: JSON.stringify({
+        ok: true,
+        data: {
+          event: {
+            id: 99 + writeCount,
+            event_time: '2026-04-26T09:00:00Z',
+            volume_ml: 250,
+            effective_volume_ml: 250,
+            drink_type_id: 1,
+            hydration_factor: 1,
+            source: 'manual',
+          },
+        },
+      }),
+    });
+  });
+
+  await page.route('**/api/intake/*/undo', async (route) => {
+    expect(route.request().headers()['x-csrf-token']).toBe('csrf-rotated-1');
+
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      headers: {
+        'X-ISMENOS-CSRF-TOKEN': 'csrf-rotated-2',
+      },
+      body: JSON.stringify({
+        ok: true,
+        data: {
+          event: {
+            id: 200,
+            event_time: '2026-04-26T09:10:00Z',
+            volume_ml: -250,
+            effective_volume_ml: -250,
+            drink_type_id: 1,
+            hydration_factor: 1,
+            source: 'undo',
+          },
+        },
+      }),
+    });
+  });
+
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Glass' }).click();
+  await expect(page.getByText('Glass logged.')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Undo last event' }).click();
+  await expect(page.getByText('Last event undone.')).toBeVisible();
 });

@@ -13,6 +13,8 @@ use Throwable;
 
 abstract class BaseApiController extends BaseController
 {
+    public const CSRF_REFRESH_HEADER = 'X-ISMENOS-CSRF-TOKEN';
+
     protected UserContext $userContext;
 
     public function initController(RequestInterface $request, ResponseInterface $response, LoggerInterface $logger)
@@ -38,21 +40,34 @@ abstract class BaseApiController extends BaseController
 
     protected function ok(array $data = [], int $status = 200)
     {
-        return $this->response->setStatusCode($status)->setJSON([
-            'ok'   => true,
-            'data' => $data,
-        ]);
+        return $this->withCsrfHeaders(
+            $this->response->setStatusCode($status)->setJSON([
+                'ok'   => true,
+                'data' => $data,
+            ]),
+        );
     }
 
     protected function error(string $code, string $message, int $status = 400)
     {
-        return $this->response->setStatusCode($status)->setJSON([
-            'ok'    => false,
-            'error' => [
-                'code'    => $code,
-                'message' => $message,
-            ],
-        ]);
+        return $this->withCsrfHeaders(
+            $this->response->setStatusCode($status)->setJSON([
+                'ok'    => false,
+                'error' => [
+                    'code'    => $code,
+                    'message' => $message,
+                ],
+            ]),
+        );
+    }
+
+    protected function withCsrfHeaders(ResponseInterface $response): ResponseInterface
+    {
+        helper('security');
+
+        return $response
+            ->setHeader(self::CSRF_REFRESH_HEADER, csrf_hash())
+            ->setHeader('X-ISMENOS-CSRF-HEADER', csrf_header());
     }
 
     protected function handle(callable $callback, int $status = 200)

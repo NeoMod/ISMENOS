@@ -29,9 +29,12 @@ type PushPermissionState = NotificationPermission | 'unsupported';
 type ToastTone = 'success' | 'error' | 'info';
 type ToastItem = { id: number; tone: ToastTone; message: string };
 type FieldErrors = Record<string, string>;
+const DEFAULT_HISTORY_RANGE_DAYS = 7;
+const HISTORY_RANGE_OPTIONS = [7, 14, 30];
 
 const activeTab = ref<Tab>('today');
 const loading = ref(true);
+const historyLoading = ref(false);
 const savingAction = ref<string | null>(null);
 const error = ref('');
 const systemDark = ref(false);
@@ -51,6 +54,7 @@ const profile = ref<Profile>({
 
 const today = ref<StatsPayload>(demoStats());
 const history = ref<StatsPayload>(demoStats());
+const historyRangeDays = ref(DEFAULT_HISTORY_RANGE_DAYS);
 const weekly = ref<StatsPayload>(demoStats());
 const quickActions = ref<QuickAction[]>([
   { id: 1, label: 'Sip', volume_ml: 100, drink_type_id: 1, container_id: null, icon: 'sip', color: '#1479f2', is_enabled: 1, sort_order: 10 },
@@ -105,6 +109,19 @@ const pushPermissionLabel = computed(() => {
   return pushPermission.value.charAt(0).toUpperCase() + pushPermission.value.slice(1);
 });
 const pushSubscriptionLabel = computed(() => (pushIsSubscribed.value ? 'Subscribed' : 'Not subscribed'));
+const activeTitle = computed(() => {
+  switch (activeTab.value) {
+    case 'history':
+      return 'History';
+    case 'stats':
+      return 'Stats';
+    case 'settings':
+      return 'Settings';
+    default:
+      return 'Today';
+  }
+});
+const historyRangeLabel = computed(() => `${historyRangeDays.value} days`);
 
 const tabs: Array<{ id: Tab; label: string; icon: typeof Home }> = [
   { id: 'today', label: 'Today', icon: Home },
@@ -311,6 +328,23 @@ function demoStats(): StatsPayload {
   };
 }
 
+function isoDate(value: Date): string {
+  return value.toISOString().slice(0, 10);
+}
+
+function historyQuery(days: number): { start: string; end: string } {
+  const end = new Date();
+  end.setHours(0, 0, 0, 0);
+
+  const start = new Date(end);
+  start.setDate(start.getDate() - Math.max(days - 1, 0));
+
+  return {
+    start: isoDate(start),
+    end: isoDate(end),
+  };
+}
+
 function updatePushSupportState() {
   pushSupported.value = window.isSecureContext
     && 'Notification' in window
@@ -384,7 +418,7 @@ async function loadAll() {
     const [me, todayData, historyData, weeklyData, actions, drinks, containerData, tags] = await Promise.all([
       api.me(),
       api.today(),
-      api.history(),
+      api.history(historyQuery(historyRangeDays.value)),
       api.weekly(),
       api.quickActions(),
       api.drinkTypes(),
@@ -407,8 +441,23 @@ async function loadAll() {
   }
 }
 
+async function loadHistory(days = historyRangeDays.value) {
+  historyLoading.value = true;
+
+  try {
+    historyRangeDays.value = days;
+    history.value = await api.history(historyQuery(days));
+  } finally {
+    historyLoading.value = false;
+  }
+}
+
 async function refreshStats() {
-  const [todayData, historyData, weeklyData] = await Promise.all([api.today(), api.history(), api.weekly()]);
+  const [todayData, historyData, weeklyData] = await Promise.all([
+    api.today(),
+    api.history(historyQuery(historyRangeDays.value)),
+    api.weekly(),
+  ]);
   today.value = todayData;
   history.value = historyData;
   weekly.value = weeklyData;
@@ -684,15 +733,15 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div :class="{ dark: isDark }">
+  <div :class="{ dark: isDark }" class="bg-slate-50 text-ink transition-colors dark:bg-slate-950 dark:text-slate-50">
     <ToastStack :toasts="toasts" @dismiss="dismissToast" />
 
-    <main class="min-h-screen bg-slate-50 pb-28 text-ink transition-colors dark:bg-slate-950 dark:text-slate-50">
-      <div class="mx-auto w-full max-w-[480px] px-4 pb-6 pt-5">
+    <div class="mx-auto flex min-h-[100dvh] w-full max-w-[640px] flex-col">
+      <main class="flex-1 overflow-y-auto overscroll-contain px-4 pb-6 pt-5">
         <header class="mb-5 flex items-center justify-between">
           <div>
             <p class="text-sm font-semibold uppercase tracking-normal text-water">ISMENOS</p>
-            <h1 class="mt-1 text-2xl font-extrabold tracking-normal">Today</h1>
+            <h1 class="mt-1 text-2xl font-extrabold tracking-normal">{{ activeTitle }}</h1>
           </div>
           <div class="flex items-center gap-2">
             <button
@@ -771,6 +820,25 @@ onBeforeUnmount(() => {
         </section>
 
         <section v-show="activeTab === 'history'" class="space-y-4">
+          <div class="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white p-3 shadow-calm dark:border-slate-800 dark:bg-slate-900">
+            <div>
+              <p class="text-sm font-semibold text-slate-500 dark:text-slate-400">Range</p>
+              <p class="text-base font-extrabold">{{ historyRangeLabel }}</p>
+            </div>
+            <div class="flex gap-2">
+              <button
+                v-for="days in HISTORY_RANGE_OPTIONS"
+                :key="days"
+                type="button"
+                class="tap rounded-lg px-3 py-2 text-sm font-bold"
+                :class="historyRangeDays === days ? 'bg-water text-white' : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200'"
+                :disabled="historyLoading"
+                @click="loadHistory(days)"
+              >
+                {{ days }}d
+              </button>
+            </div>
+          </div>
           <div class="flex gap-3">
             <a class="tap flex flex-1 items-center justify-center gap-2 rounded-lg bg-water px-4 font-bold text-white" href="/api/export.csv">
               <Download class="h-5 w-5" />
@@ -792,6 +860,9 @@ onBeforeUnmount(() => {
                 <div class="h-2 overflow-hidden rounded bg-slate-200 dark:bg-slate-700">
                   <div class="h-full rounded bg-water" :style="{ width: `${Math.min(day.percent, 100)}%` }"></div>
                 </div>
+              </div>
+              <div v-if="historyLoading" class="rounded-lg bg-slate-50 px-3 py-4 text-center text-sm font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+                Loading history…
               </div>
             </div>
           </div>
@@ -1020,24 +1091,24 @@ onBeforeUnmount(() => {
             </div>
           </div>
         </section>
-      </div>
-    </main>
+      </main>
 
-    <nav class="fixed inset-x-0 bottom-0 z-10 border-t border-slate-200 bg-white/95 px-3 pb-[calc(env(safe-area-inset-bottom)+10px)] pt-2 backdrop-blur dark:border-slate-800 dark:bg-slate-950/95">
-      <div class="mx-auto grid max-w-[480px] grid-cols-4 gap-1">
-        <button
-          v-for="tab in tabs"
-          :key="tab.id"
-          type="button"
-          class="tap flex flex-col items-center justify-center rounded-lg text-xs font-bold"
-          :class="activeTab === tab.id ? 'bg-water text-white' : 'text-slate-500 dark:text-slate-400'"
-          @click="activeTab = tab.id"
-        >
-          <component :is="tab.icon" class="mb-1 h-5 w-5" />
-          {{ tab.label }}
-        </button>
-      </div>
-    </nav>
+      <nav class="sticky bottom-0 z-10 border-t border-slate-200 bg-white/95 px-3 pb-[calc(env(safe-area-inset-bottom)+10px)] pt-2 backdrop-blur dark:border-slate-800 dark:bg-slate-950/95">
+        <div class="grid grid-cols-4 gap-1">
+          <button
+            v-for="tab in tabs"
+            :key="tab.id"
+            type="button"
+            class="tap flex flex-col items-center justify-center rounded-lg text-xs font-bold"
+            :class="activeTab === tab.id ? 'bg-water text-white' : 'text-slate-500 dark:text-slate-400'"
+            @click="activeTab = tab.id"
+          >
+            <component :is="tab.icon" class="mb-1 h-5 w-5" />
+            {{ tab.label }}
+          </button>
+        </div>
+      </nav>
+    </div>
 
     <div v-if="customOpen" class="fixed inset-0 z-20 grid place-items-end bg-slate-950/50 p-3 sm:place-items-center">
       <div class="w-full max-w-[480px] rounded-lg bg-white p-4 shadow-calm dark:bg-slate-900">

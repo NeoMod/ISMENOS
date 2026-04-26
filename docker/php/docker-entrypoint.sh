@@ -20,6 +20,28 @@ require_any_env() {
   fi
 }
 
+is_true() {
+  local value="${1:-false}"
+  value="$(printf '%s' "${value}" | tr '[:upper:]' '[:lower:]')"
+  [[ "${value}" == "1" || "${value}" == "true" || "${value}" == "yes" || "${value}" == "on" ]]
+}
+
+wait_for_database() {
+  local attempts=0
+  local max_attempts=30
+
+  until php spark migrate:status >/dev/null 2>&1; do
+    attempts=$((attempts + 1))
+
+    if (( attempts >= max_attempts )); then
+      echo "ISMENOS startup error: database not ready for AUTO_MIGRATE after ${max_attempts} attempts." >&2
+      exit 1
+    fi
+
+    sleep 2
+  done
+}
+
 should_validate_runtime=false
 
 case "${1:-}" in
@@ -49,5 +71,12 @@ mkdir -p \
   /var/www/html/writable/uploads
 
 chown -R www-data:www-data /var/www/html/writable
+
+if [[ "${should_validate_runtime}" == "true" ]] && is_true "${AUTO_MIGRATE:-false}"; then
+  echo "AUTO_MIGRATE enabled. Waiting for database..." >&2
+  wait_for_database
+  echo "AUTO_MIGRATE running php spark migrate --all" >&2
+  php spark migrate --all
+fi
 
 exec "$@"

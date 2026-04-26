@@ -96,15 +96,27 @@ export type PushSubscriptionItem = {
   updated_at?: string | null;
 };
 
+type HistoryQuery = {
+  end?: string;
+  start?: string;
+};
+
 type Envelope<T> = { ok: true; data: T } | { ok: false; error: { code: string; message: string } };
 type ApiErrorKind = 'auth' | 'csrf' | 'validation' | 'network' | 'not_found' | 'rate_limit' | 'gone' | 'server' | 'unknown';
 
 const DEFAULT_CSRF_HEADER = 'X-CSRF-TOKEN';
 const DEFAULT_CSRF_COOKIE = 'ismenos_csrf_cookie';
+const CSRF_REFRESH_HEADER = 'X-ISMENOS-CSRF-TOKEN';
 const REQUEST_TIMEOUT_MS = 10_000;
 const GENERIC_ERROR_MESSAGE = 'Something went wrong. Try again.';
 const NETWORK_ERROR_MESSAGE = 'Cannot reach server. Check connection.';
 const SESSION_EXPIRED_MESSAGE = 'Session expired. Please refresh or login again.';
+
+type CsrfState = {
+  cookieName: string;
+  headerName: string;
+  token: string;
+};
 
 export class ApiError extends Error {
   status: number;
@@ -140,6 +152,17 @@ export function toApiError(value: unknown): ApiError {
 
 function csrfMeta(name: string): string | null {
   return document.querySelector<HTMLMetaElement>(`meta[name="${name}"]`)?.content ?? null;
+}
+
+function upsertCsrfMeta(name: string, value: string): void {
+  let meta = document.querySelector<HTMLMetaElement>(`meta[name="${name}"]`);
+  if (meta === null) {
+    meta = document.createElement('meta');
+    meta.name = name;
+    document.head.appendChild(meta);
+  }
+
+  meta.content = value;
 }
 
 function readCookie(name: string): string | null {
@@ -185,6 +208,35 @@ function redirectToLogin() {
   window.location.assign('/login');
 }
 
+function currentCsrfState(): CsrfState {
+  const headerName = csrfMeta('ismenos-csrf-header') ?? DEFAULT_CSRF_HEADER;
+  const cookieName = csrfMeta('ismenos-csrf-cookie') ?? DEFAULT_CSRF_COOKIE;
+  const metaToken = csrfMeta('ismenos-csrf-token') ?? '';
+  const cookieToken = cookieName ? readCookie(cookieName) ?? '' : '';
+
+  return {
+    headerName,
+    cookieName,
+    token: metaToken || cookieToken,
+  };
+}
+
+function updateCsrfState(token: string, headerName?: string | null): void {
+  const nextHeader = headerName || csrfMeta('ismenos-csrf-header') || DEFAULT_CSRF_HEADER;
+
+  upsertCsrfMeta('ismenos-csrf-header', nextHeader);
+  upsertCsrfMeta('ismenos-csrf-token', token);
+}
+
+function refreshCsrfFromResponse(response: Response): void {
+  const token = response.headers.get(CSRF_REFRESH_HEADER);
+  if (!token) {
+    return;
+  }
+
+  updateCsrfState(token, response.headers.get('X-ISMENOS-CSRF-HEADER'));
+}
+
 async function parseEnvelope<T>(response: Response): Promise<Envelope<T> | null> {
   const text = await response.text();
   if (text.trim() === '') {
@@ -198,8 +250,28 @@ async function parseEnvelope<T>(response: Response): Promise<Envelope<T> | null>
   }
 }
 
+function withQuery(path: string, query?: HistoryQuery): string {
+  if (!query) {
+    return path;
+  }
+
+  const params = new URLSearchParams();
+
+  if (query.start) {
+    params.set('start', query.start);
+  }
+
+  if (query.end) {
+    params.set('end', query.end);
+  }
+
+  const encoded = params.toString();
+  return encoded ? `${path}?${encoded}` : path;
+}
+
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const method = (options.method ?? 'GET').toUpperCase();
+  const csrf = currentCsrfState();
   const headers: Record<string, string> = {
     Accept: 'application/json',
     ...(options.body ? { 'Content-Type': 'application/json' } : {}),
@@ -207,12 +279,8 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   };
 
   if (!['GET', 'HEAD', 'OPTIONS'].includes(method)) {
-    const csrfHeader = csrfMeta('ismenos-csrf-header') ?? DEFAULT_CSRF_HEADER;
-    const csrfCookie = csrfMeta('ismenos-csrf-cookie') ?? DEFAULT_CSRF_COOKIE;
-    const csrfToken = csrfCookie ? readCookie(csrfCookie) : null;
-
-    if (csrfHeader && csrfToken) {
-      headers[csrfHeader] = csrfToken;
+    if (csrf.headerName && csrf.token) {
+      headers[csrf.headerName] = csrf.token;
     }
   }
 
@@ -238,6 +306,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   }
 
   const payload = await parseEnvelope<T>(response);
+  refreshCsrfFromResponse(response);
 
   if (response.status === 401) {
     redirectToLogin();
@@ -258,7 +327,7 @@ export const api = {
   me: () => request<{ profile: Profile }>('/api/me'),
   updateMe: (payload: Partial<Profile>) => request<{ profile: Profile }>('/api/me', { method: 'PATCH', body: JSON.stringify(payload) }),
   today: () => request<StatsPayload>('/api/today'),
-  history: () => request<StatsPayload>('/api/history'),
+  history: (query?: HistoryQuery) => request<StatsPayload>(withQuery('/api/history', query)),
   weekly: () => request<StatsPayload>('/api/stats/weekly'),
   monthly: () => request<StatsPayload>('/api/stats/monthly'),
   logIntake: (payload: Record<string, unknown>) => request<{ event: IntakeEvent }>('/api/intake', { method: 'POST', body: JSON.stringify(payload) }),

@@ -2,6 +2,7 @@
 
 namespace App\Filters;
 
+use App\Controllers\Api\BaseApiController;
 use CodeIgniter\Filters\FilterInterface;
 use CodeIgniter\HTTP\IncomingRequest;
 use CodeIgniter\HTTP\RequestInterface;
@@ -23,8 +24,12 @@ class ApiCsrfFilter implements FilterInterface
         try {
             $security->verify($request);
         } catch (SecurityException $exception) {
+            helper('security');
+
             return service('response')
                 ->setStatusCode(403)
+                ->setHeader(BaseApiController::CSRF_REFRESH_HEADER, csrf_hash())
+                ->setHeader('X-ISMENOS-CSRF-HEADER', csrf_header())
                 ->setJSON([
                     'ok' => false,
                     'error' => [

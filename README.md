@@ -40,6 +40,7 @@ Production deploy uses prebuilt image with [`docker-compose.yml`](docker-compose
 6. Open `APP_BASE_URL/login` and sign in.
 
 Missing required secrets stop startup early.
+`AUTO_MIGRATE` exists for opt-in container startup migrations, but defaults to `false`. Manual migrate remains recommended alpha path.
 
 ## Admin Login
 

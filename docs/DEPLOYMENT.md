@@ -72,6 +72,13 @@ Run migrations:
 docker compose run --rm app php spark migrate --all
 ```
 
+Optional startup migrations:
+
+- `AUTO_MIGRATE=false` by default
+- when set to `true`, app container waits for DB, runs `php spark migrate --all`, then starts Apache
+- startup exits on migration failure
+- keep manual migrations as default production path until beta confidence is higher
+
 Start app:
 
 ```sh
