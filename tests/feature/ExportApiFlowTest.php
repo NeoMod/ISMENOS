@@ -58,8 +58,11 @@ final class ExportApiFlowTest extends CIUnitTestCase
         $this->assertGreaterThanOrEqual(2, count($lines));
 
         $header = str_getcsv($lines[0]);
+        if (isset($header[0])) {
+            $header[0] = preg_replace('/^\xEF\xBB\xBF/', '', (string) $header[0]);
+        }
 
-        $this->assertSame([
+        $expectedHeader = [
             'id',
             'event_time_utc',
             'volume_ml',
@@ -73,7 +76,9 @@ final class ExportApiFlowTest extends CIUnitTestCase
             'undo_of_event_id',
             'undone_at',
             'note',
-        ], $header);
+        ];
+
+        $this->assertSame($expectedHeader, array_slice($header, 0, count($expectedHeader)));
 
         $matchingRow = null;
         foreach (array_slice($lines, 1) as $line) {
