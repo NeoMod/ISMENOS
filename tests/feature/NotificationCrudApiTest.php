@@ -105,7 +105,8 @@ final class NotificationCrudApiTest extends CIUnitTestCase
         $this->assertSame('21:15:00', $createAppriseJson['data']['item']['send_time'] ?? null);
         $this->assertSame('Europe/Rome', $createAppriseJson['data']['item']['timezone'] ?? null);
         $this->assertSame($targetId, $createAppriseJson['data']['item']['target_id'] ?? null);
-        $this->assertNull($createAppriseJson['data']['item']['last_sent_at'] ?? 'unexpected');
+        $this->assertArrayHasKey('last_sent_at', $createAppriseJson['data']['item']);
+        $this->assertNull($createAppriseJson['data']['item']['last_sent_at']);
 
         $createPush = $this
             ->withSession($this->authSession())
@@ -124,8 +125,10 @@ final class NotificationCrudApiTest extends CIUnitTestCase
         $this->assertTrue($createPushJson['ok'] ?? false);
         $pushRuleId = (int) ($createPushJson['data']['item']['id'] ?? 0);
         $this->assertGreaterThan(0, $pushRuleId);
-        $this->assertNull($createPushJson['data']['item']['target_id'] ?? 'unexpected');
-        $this->assertNull($createPushJson['data']['item']['timezone'] ?? 'unexpected');
+        $this->assertArrayHasKey('target_id', $createPushJson['data']['item']);
+        $this->assertNull($createPushJson['data']['item']['target_id']);
+        $this->assertArrayHasKey('timezone', $createPushJson['data']['item']);
+        $this->assertNull($createPushJson['data']['item']['timezone']);
 
         $index = $this
             ->withSession($this->authSession())
