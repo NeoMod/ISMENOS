@@ -101,14 +101,22 @@ const profileErrors = ref<FieldErrors>({});
 const nfcErrors = ref<FieldErrors>({});
 const customErrors = ref<FieldErrors>({});
 const quickActionErrors = ref<FieldErrors>({});
+const containerErrors = ref<FieldErrors>({});
 const notificationTargetErrors = ref<FieldErrors>({});
 const notificationRuleErrors = ref<FieldErrors>({});
+const nfcInputMode = ref<'volume' | 'container' | 'quick-action'>('volume');
 const quickActionForm = ref({
   id: null as number | null,
   label: '',
   volume_ml: '250',
   drink_type_id: 1 as number | null,
   container_id: null as number | null,
+  is_enabled: true,
+});
+const containerForm = ref({
+  id: null as number | null,
+  name: '',
+  capacity_ml: '250',
   is_enabled: true,
 });
 const notificationTargetForm = ref({
@@ -147,6 +155,19 @@ const defaultDrinkTypeId = computed(() => {
   return water?.id ?? drinkTypes.value[0]?.id ?? null;
 });
 const drinkTypesMissing = computed(() => drinkTypes.value.length === 0);
+const selectedCustomDrinkType = computed(() => findDrinkType(customDrinkTypeId.value));
+const customHydrationFactor = computed(() => hydrationFactorValue(selectedCustomDrinkType.value?.hydration_factor ?? 1));
+const customEffectiveVolume = computed(() => Math.round(Math.max(Number(customVolume.value) || 0, 0) * customHydrationFactor.value));
+const quickActionFormDrinkType = computed(() => findDrinkType(quickActionForm.value.drink_type_id));
+const quickActionFormHydrationFactor = computed(() => hydrationFactorValue(quickActionFormDrinkType.value?.hydration_factor ?? 1));
+const quickActionFormVolume = computed(() => {
+  const parsed = Number(quickActionForm.value.volume_ml.trim());
+  return Number.isFinite(parsed) ? parsed : 0;
+});
+const quickActionFormEffectiveVolume = computed(() => Math.round(Math.max(quickActionFormVolume.value, 0) * quickActionFormHydrationFactor.value));
+const nfcUsesQuickAction = computed(() => nfcInputMode.value === 'quick-action');
+const nfcUsesContainer = computed(() => nfcInputMode.value === 'container');
+const nfcUsesDirectVolume = computed(() => nfcInputMode.value === 'volume');
 const enabledNotificationTargets = computed(() => notificationTargets.value.filter((item) => item.enabled));
 const pushConfigured = computed(() => Boolean(pushConfig.value?.enabled && pushConfig.value.public_key));
 const pushCurrentEndpoint = computed(() => pushDeviceSubscription.value?.endpoint ?? null);
@@ -284,11 +305,15 @@ function validateNfcForm(): boolean {
     setFieldError(nfcErrors, 'action_type', 'Use action "Custom URL" when mode is Custom URL.');
   }
 
-  if (nfcForm.value.action_type === 'log_intake' && !nfcForm.value.quick_action_id) {
+  if (nfcForm.value.action_type === 'log_intake' && nfcUsesDirectVolume.value) {
     const volume = Number(nfcForm.value.volume_ml);
-    if (!Number.isFinite(volume) || volume < 1) {
-      setFieldError(nfcErrors, 'volume_ml', 'Volume must be greater than zero.');
+    if (!Number.isFinite(volume) || volume < 1 || volume > 10000) {
+      setFieldError(nfcErrors, 'volume_ml', 'Volume must be between 1 and 10000 ml.');
     }
+  }
+
+  if (nfcForm.value.action_type === 'log_intake' && nfcUsesContainer.value && !nfcForm.value.container_id) {
+    setFieldError(nfcErrors, 'container_id', 'Choose a container for container-based logging.');
   }
 
   return Object.keys(nfcErrors.value).length === 0;
@@ -298,8 +323,8 @@ function validateCustomForm(): boolean {
   clearFieldErrors(customErrors);
 
   const volume = Number(customVolume.value);
-  if (!Number.isFinite(volume) || volume < 1) {
-    setFieldError(customErrors, 'volume_ml', 'Volume must be greater than zero.');
+  if (!Number.isFinite(volume) || volume < 1 || volume > 10000) {
+    setFieldError(customErrors, 'volume_ml', 'Volume must be between 1 and 10000 ml.');
   }
 
   if (!customDrinkTypeId.value) {
@@ -319,8 +344,8 @@ function validateQuickActionForm(): boolean {
   const volumeText = quickActionForm.value.volume_ml.trim();
   if (volumeText !== '') {
     const volume = Number(volumeText);
-    if (!Number.isFinite(volume) || volume < 1) {
-      setFieldError(quickActionErrors, 'volume_ml', 'Volume must be blank or greater than zero.');
+    if (!Number.isFinite(volume) || volume < 1 || volume > 10000) {
+      setFieldError(quickActionErrors, 'volume_ml', 'Volume must be blank or between 1 and 10000 ml.');
     }
   }
 
@@ -329,6 +354,28 @@ function validateQuickActionForm(): boolean {
   }
 
   return Object.keys(quickActionErrors.value).length === 0;
+}
+
+function validateContainerForm(): boolean {
+  clearFieldErrors(containerErrors);
+
+  if (containerForm.value.name.trim() === '') {
+    setFieldError(containerErrors, 'name', 'Container name is required.');
+  }
+
+  const capacityText = containerForm.value.capacity_ml.trim();
+  if (capacityText !== '') {
+    const capacity = Number(capacityText);
+    if (!Number.isFinite(capacity) || capacity < 1 || capacity > 10000) {
+      setFieldError(containerErrors, 'capacity_ml', 'Capacity must be blank or between 1 and 10000 ml.');
+    }
+  }
+
+  if (containerForm.value.is_enabled && capacityText === '') {
+    setFieldError(containerErrors, 'capacity_ml', 'Capacity is required before enabling a container.');
+  }
+
+  return Object.keys(containerErrors.value).length === 0;
 }
 
 function validateNotificationTargetForm(): boolean {
@@ -409,7 +456,12 @@ function applyNfcApiValidation(caught: unknown): boolean {
   }
 
   if (detail.includes('volume_ml')) {
-    setFieldError(nfcErrors, 'volume_ml', 'Volume must be greater than zero.');
+    setFieldError(nfcErrors, 'volume_ml', 'Volume must be between 1 and 10000 ml.');
+    return true;
+  }
+
+  if (detail.includes('container_id')) {
+    setFieldError(nfcErrors, 'container_id', 'Choose a container for container-based logging.');
     return true;
   }
 
@@ -424,7 +476,7 @@ function applyCustomApiValidation(caught: unknown): boolean {
 
   const detail = errorDetail(caught);
   if (detail.includes('volume_ml')) {
-    setFieldError(customErrors, 'volume_ml', 'Volume must be greater than zero.');
+    setFieldError(customErrors, 'volume_ml', 'Volume must be between 1 and 10000 ml.');
     return true;
   }
 
@@ -449,12 +501,32 @@ function applyQuickActionApiValidation(caught: unknown): boolean {
   }
 
   if (detail.includes('volume_ml')) {
-    setFieldError(quickActionErrors, 'volume_ml', 'Volume must be blank or greater than zero.');
+    setFieldError(quickActionErrors, 'volume_ml', 'Volume must be blank or between 1 and 10000 ml.');
     return true;
   }
 
   if (detail.includes('drink_type_id')) {
     setFieldError(quickActionErrors, 'drink_type_id', 'Choose a drink type.');
+    return true;
+  }
+
+  return false;
+}
+
+function applyContainerApiValidation(caught: unknown): boolean {
+  const error = toApiError(caught);
+  if (error.kind !== 'validation') {
+    return false;
+  }
+
+  const detail = errorDetail(caught);
+  if (detail.includes('name')) {
+    setFieldError(containerErrors, 'name', 'Container name is required.');
+    return true;
+  }
+
+  if (detail.includes('capacity_ml')) {
+    setFieldError(containerErrors, 'capacity_ml', 'Capacity is required before enabling a container.');
     return true;
   }
 
@@ -533,6 +605,16 @@ function resetQuickActionForm() {
   clearFieldErrors(quickActionErrors);
 }
 
+function resetContainerForm() {
+  containerForm.value = {
+    id: null,
+    name: '',
+    capacity_ml: '250',
+    is_enabled: true,
+  };
+  clearFieldErrors(containerErrors);
+}
+
 function resetNotificationRuleForm() {
   notificationRuleForm.value = {
     id: null,
@@ -565,6 +647,16 @@ function editQuickAction(action: QuickAction) {
     is_enabled: Boolean(action.is_enabled),
   };
   clearFieldErrors(quickActionErrors);
+}
+
+function editContainer(container: Container) {
+  containerForm.value = {
+    id: container.id,
+    name: container.name,
+    capacity_ml: container.capacity_ml === null ? '' : String(container.capacity_ml),
+    is_enabled: Boolean(container.is_enabled),
+  };
+  clearFieldErrors(containerErrors);
 }
 
 function editNotificationRule(rule: NotificationRule) {
@@ -610,6 +702,11 @@ function hydrationFactorValue(value: string | number | null | undefined) {
 
 function hydrationFactorLabel(value: string | number | null | undefined) {
   return `${hydrationFactorValue(value).toFixed(2)}x hydration`;
+}
+
+function effectiveVolumeLabel(volumeMl: number, factor: number) {
+  const effectiveMl = Math.round(Math.max(volumeMl, 0) * factor);
+  return `${formatVolume(effectiveMl)} effective`;
 }
 
 function quickActionSubtitle(action: QuickAction) {
@@ -667,6 +764,26 @@ function suggestQuickActionColor(drinkTypeId: number | null) {
   return findDrinkType(drinkTypeId)?.color ?? '#1479f2';
 }
 
+function setNfcInputMode(mode: 'volume' | 'container' | 'quick-action') {
+  nfcInputMode.value = mode;
+
+  if (mode === 'quick-action') {
+    nfcForm.value.quick_action_id = volumeQuickActions.value[0]?.id ?? null;
+    nfcForm.value.container_id = null;
+    return;
+  }
+
+  nfcForm.value.quick_action_id = null;
+
+  if (mode === 'container') {
+    nfcForm.value.container_id = enabledContainers.value[0]?.id ?? null;
+    nfcForm.value.volume_ml = enabledContainers.value[0]?.capacity_ml ?? nfcForm.value.volume_ml;
+    return;
+  }
+
+  nfcForm.value.container_id = null;
+}
+
 function formatSentAt(value: string | null | undefined) {
   if (!value) {
     return 'Never';
@@ -710,7 +827,10 @@ function demoStats(): StatsPayload {
 }
 
 function isoDate(value: Date): string {
-  return value.toISOString().slice(0, 10);
+  const year = value.getFullYear();
+  const month = String(value.getMonth() + 1).padStart(2, '0');
+  const day = String(value.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
 }
 
 function historyQuery(days: number): { start: string; end: string } {
@@ -724,6 +844,15 @@ function historyQuery(days: number): { start: string; end: string } {
     start: isoDate(start),
     end: isoDate(end),
   };
+}
+
+function dayLabel(dateString: string) {
+  const todayDate = isoDate(new Date());
+  if (dateString === todayDate) {
+    return 'Today';
+  }
+
+  return new Date(`${dateString}T00:00:00`).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
 }
 
 function updatePushSupportState() {
@@ -881,6 +1010,9 @@ async function loadAll() {
     nfcTags.value = tags.items;
     customDrinkTypeId.value = defaultDrinkTypeId.value;
     nfcForm.value.drink_type_id = defaultDrinkTypeId.value;
+    if (nfcUsesContainer.value && !nfcForm.value.container_id) {
+      nfcForm.value.container_id = enabledContainers.value[0]?.id ?? null;
+    }
     if (quickActionForm.value.id === null) {
       quickActionForm.value.drink_type_id = defaultDrinkTypeId.value;
     }
@@ -996,10 +1128,10 @@ async function createNfcTag() {
   const success = await runMutation('create-nfc-tag', async () => {
     const payload = {
       ...nfcForm.value,
-      quick_action_id: nfcForm.value.quick_action_id || null,
-      volume_ml: nfcForm.value.quick_action_id ? null : nfcForm.value.volume_ml,
-      drink_type_id: nfcForm.value.quick_action_id ? null : nfcForm.value.drink_type_id,
-      container_id: nfcForm.value.quick_action_id ? null : nfcForm.value.container_id,
+      quick_action_id: nfcUsesQuickAction.value ? (nfcForm.value.quick_action_id || null) : null,
+      volume_ml: nfcUsesDirectVolume.value ? nfcForm.value.volume_ml : null,
+      drink_type_id: nfcUsesQuickAction.value ? null : nfcForm.value.drink_type_id,
+      container_id: nfcUsesContainer.value ? nfcForm.value.container_id : null,
       custom_url: nfcForm.value.mode === 'custom_url_redirect' || nfcForm.value.action_type === 'custom_url'
         ? nfcForm.value.custom_url
         : null,
@@ -1229,6 +1361,7 @@ async function saveQuickAction() {
     }
 
     quickActions.value = (await api.quickActions()).items;
+    await refreshStats();
   }, {
     successMessage: editingId ? 'Quick action saved.' : 'Quick action created.',
     onError: applyQuickActionApiValidation,
@@ -1236,6 +1369,55 @@ async function saveQuickAction() {
 
   if (success) {
     resetQuickActionForm();
+  }
+}
+
+async function saveContainer() {
+  if (!validateContainerForm()) {
+    return;
+  }
+
+  const editingId = containerForm.value.id;
+  const capacityText = containerForm.value.capacity_ml.trim();
+  const payload = {
+    name: containerForm.value.name.trim(),
+    capacity_ml: capacityText === '' ? null : Number(capacityText),
+    is_enabled: containerForm.value.is_enabled,
+    sort_order: editingId ? undefined : ((containers.value.length + 1) * 10),
+  };
+
+  const success = await runMutation(editingId ? 'update-container' : 'create-container', async () => {
+    if (editingId) {
+      await api.updateContainer(editingId, payload);
+    } else {
+      await api.createContainer(payload);
+    }
+
+    containers.value = (await api.containers()).items;
+  }, {
+    successMessage: editingId ? 'Container saved.' : 'Container created.',
+    onError: applyContainerApiValidation,
+  });
+
+  if (success) {
+    resetContainerForm();
+  }
+}
+
+async function deleteContainer(container: Container) {
+  if (!window.confirm(`Delete container "${container.name}"?`)) {
+    return;
+  }
+
+  const success = await runMutation('delete-container', async () => {
+    await api.deleteContainer(container.id);
+    containers.value = (await api.containers()).items;
+  }, {
+    successMessage: 'Container deleted.',
+  });
+
+  if (success && containerForm.value.id === container.id) {
+    resetContainerForm();
   }
 }
 
@@ -1375,6 +1557,7 @@ onMounted(() => {
   loadPushState();
   loadNotificationSettings();
   resetQuickActionForm();
+  resetContainerForm();
 });
 
 onBeforeUnmount(() => {
@@ -1537,7 +1720,7 @@ onBeforeUnmount(() => {
             <div class="space-y-2">
               <div v-for="day in history.days.slice().reverse()" :key="day.date" class="rounded-xl bg-slate-50 p-3 dark:bg-slate-800">
                 <div class="mb-2 flex items-center justify-between">
-                  <span class="font-bold">{{ new Date(day.date + 'T00:00:00').toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }) }}</span>
+                  <span class="font-bold">{{ dayLabel(day.date) }}</span>
                   <span class="font-extrabold text-water">{{ formatVolume(day.effective_volume_ml) }}</span>
                 </div>
                 <div class="h-2 overflow-hidden rounded bg-slate-200 dark:bg-slate-700">
@@ -1933,7 +2116,7 @@ onBeforeUnmount(() => {
                     :class="quickActionErrors.volume_ml ? 'border-rose-400 dark:border-rose-700' : 'border-slate-300 dark:border-slate-700'"
                     type="number"
                     min="1"
-                    step="25"
+                    max="10000"
                     placeholder="Leave blank for custom"
                   >
                   <p v-if="quickActionErrors.volume_ml" class="mt-1 text-sm font-medium text-rose-700 dark:text-rose-300">{{ quickActionErrors.volume_ml }}</p>
@@ -1963,13 +2146,16 @@ onBeforeUnmount(() => {
                 <input v-model="quickActionForm.is_enabled" :disabled="isSaving" class="h-4 w-4" type="checkbox">
                 Enabled
               </label>
+              <p v-if="quickActionForm.drink_type_id && quickActionForm.volume_ml.trim() !== ''" class="text-sm font-medium text-slate-500 dark:text-slate-400">
+                {{ hydrationFactorLabel(quickActionFormHydrationFactor) }} · {{ effectiveVolumeLabel(quickActionFormVolume, quickActionFormHydrationFactor) }}
+              </p>
               <p v-if="drinkTypesMissing" class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100">
                 No drink types found. Add Water, Tea, Coffee, or Sports drink first.
               </p>
               <div class="grid grid-cols-2 gap-3">
                 <button class="tap flex items-center justify-center gap-2 rounded-lg bg-water px-4 py-3 font-bold text-white disabled:cursor-not-allowed disabled:opacity-50" type="submit" :disabled="isSaving || drinkTypesMissing">
                   <Save class="h-5 w-5" />
-                  {{ isPending(quickActionForm.id ? 'update-quick-action' : 'create-quick-action') ? 'Saving…' : (quickActionForm.id ? 'Save action' : 'Create action') }}
+                  {{ isPending(quickActionForm.id ? 'update-quick-action' : 'create-quick-action') ? 'Saving…' : (quickActionForm.id ? 'Save' : 'Create') }}
                 </button>
                 <button class="tap rounded-lg border border-slate-300 px-4 py-3 font-bold dark:border-slate-700" type="button" :disabled="isSaving" @click="resetQuickActionForm">Cancel</button>
               </div>
@@ -2027,15 +2213,19 @@ onBeforeUnmount(() => {
                 </select>
               </div>
               <p v-if="nfcErrors.action_type" class="text-sm font-medium text-rose-700 dark:text-rose-300">{{ nfcErrors.action_type }}</p>
-              <select v-model.number="nfcForm.quick_action_id" class="tap w-full rounded-lg border border-slate-300 bg-white px-3 dark:border-slate-700 dark:bg-slate-950" :disabled="isSaving" aria-label="Quick action">
-                <option :value="null">Direct volume</option>
+              <div v-if="nfcForm.action_type === 'log_intake'" class="grid grid-cols-3 gap-2 rounded-lg bg-slate-50 p-2 text-sm font-semibold dark:bg-slate-800">
+                <button class="tap rounded-lg px-3 py-2" :class="nfcUsesDirectVolume ? 'bg-water text-white' : 'bg-white text-slate-700 dark:bg-slate-900 dark:text-slate-200'" type="button" :disabled="isSaving" @click="setNfcInputMode('volume')">Direct ml</button>
+                <button class="tap rounded-lg px-3 py-2" :class="nfcUsesContainer ? 'bg-water text-white' : 'bg-white text-slate-700 dark:bg-slate-900 dark:text-slate-200'" type="button" :disabled="isSaving" @click="setNfcInputMode('container')">Container</button>
+                <button class="tap rounded-lg px-3 py-2" :class="nfcUsesQuickAction ? 'bg-water text-white' : 'bg-white text-slate-700 dark:bg-slate-900 dark:text-slate-200'" type="button" :disabled="isSaving" @click="setNfcInputMode('quick-action')">Quick action</button>
+              </div>
+              <select v-if="nfcUsesQuickAction && nfcForm.action_type === 'log_intake'" v-model.number="nfcForm.quick_action_id" class="tap w-full rounded-lg border border-slate-300 bg-white px-3 dark:border-slate-700 dark:bg-slate-950" :disabled="isSaving" aria-label="Quick action">
                 <option v-for="action in volumeQuickActions" :key="action.id" :value="action.id">{{ action.label }} · {{ quickActionSubtitle(action) }}</option>
               </select>
-              <p v-if="nfcForm.quick_action_id" class="rounded-lg bg-slate-50 px-3 py-3 text-sm font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400">
-                This tag will reuse selected quick action drink type and container.
+              <p v-if="nfcUsesQuickAction && nfcForm.action_type === 'log_intake'" class="rounded-lg bg-slate-50 px-3 py-3 text-sm font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+                This tag inherits drink type and container from selected quick action.
               </p>
               <input
-                v-if="!nfcForm.quick_action_id"
+                v-if="nfcUsesDirectVolume && nfcForm.action_type === 'log_intake'"
                 v-model.number="nfcForm.volume_ml"
                 :aria-invalid="nfcErrors.volume_ml ? 'true' : 'false'"
                 :disabled="isSaving"
@@ -2043,16 +2233,21 @@ onBeforeUnmount(() => {
                 :class="nfcErrors.volume_ml ? 'border-rose-400 dark:border-rose-700' : 'border-slate-300 dark:border-slate-700'"
                 type="number"
                 min="1"
+                max="10000"
                 aria-label="NFC volume"
               >
-              <select v-if="!nfcForm.quick_action_id" v-model.number="nfcForm.drink_type_id" class="tap w-full rounded-lg border border-slate-300 bg-white px-3 dark:border-slate-700 dark:bg-slate-950" :disabled="isSaving || drinkTypesMissing" aria-label="NFC drink type">
+              <select v-if="(nfcUsesDirectVolume || nfcUsesContainer) && nfcForm.action_type === 'log_intake'" v-model.number="nfcForm.drink_type_id" class="tap w-full rounded-lg border border-slate-300 bg-white px-3 dark:border-slate-700 dark:bg-slate-950" :disabled="isSaving || drinkTypesMissing" aria-label="NFC drink type">
                 <option v-for="drink in drinkTypes" :key="drink.id" :value="drink.id">{{ drink.name }}</option>
               </select>
-              <select v-if="!nfcForm.quick_action_id" v-model.number="nfcForm.container_id" class="tap w-full rounded-lg border border-slate-300 bg-white px-3 dark:border-slate-700 dark:bg-slate-950" :disabled="isSaving" aria-label="NFC container">
+              <select v-if="nfcUsesContainer && nfcForm.action_type === 'log_intake'" v-model.number="nfcForm.container_id" class="tap w-full rounded-lg border border-slate-300 bg-white px-3 dark:border-slate-700 dark:bg-slate-950" :disabled="isSaving" aria-label="NFC container">
                 <option :value="null">No container</option>
                 <option v-for="container in enabledContainers" :key="container.id" :value="container.id">{{ container.name }} · {{ container.capacity_ml }} ml</option>
               </select>
+              <p v-if="nfcUsesContainer && nfcForm.action_type === 'log_intake'" class="rounded-lg bg-slate-50 px-3 py-3 text-sm font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+                Container mode logs container capacity and ignores explicit volume.
+              </p>
               <p v-if="nfcErrors.volume_ml" class="text-sm font-medium text-rose-700 dark:text-rose-300">{{ nfcErrors.volume_ml }}</p>
+              <p v-if="nfcErrors.container_id" class="text-sm font-medium text-rose-700 dark:text-rose-300">{{ nfcErrors.container_id }}</p>
               <input
                 v-if="nfcForm.mode === 'custom_url_redirect' || nfcForm.action_type === 'custom_url'"
                 v-model="nfcForm.custom_url"
@@ -2088,10 +2283,45 @@ onBeforeUnmount(() => {
               <h2 class="text-lg font-extrabold">Containers</h2>
               <ChevronRight class="h-5 w-5 text-slate-400 transition group-open:rotate-90" />
             </summary>
-            <div class="mt-3 space-y-2">
-              <div v-for="container in containers" :key="container.id" class="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-3 dark:bg-slate-800">
-                <span class="font-bold">{{ container.name }}</span>
-                <span class="text-sm font-semibold" :class="container.is_enabled ? 'text-water' : 'text-slate-500'">{{ container.capacity_ml ? `${container.capacity_ml} ml` : 'No capacity' }}</span>
+            <div class="mt-3 space-y-3">
+              <form class="space-y-3" @submit.prevent="saveContainer">
+                <label class="block">
+                  <span class="mb-1 block text-sm font-semibold text-slate-600 dark:text-slate-300">Name</span>
+                  <input v-model="containerForm.name" :aria-invalid="containerErrors.name ? 'true' : 'false'" :disabled="isSaving" class="tap w-full rounded-lg border bg-white px-3 dark:bg-slate-950" :class="containerErrors.name ? 'border-rose-400 dark:border-rose-700' : 'border-slate-300 dark:border-slate-700'" type="text">
+                  <p v-if="containerErrors.name" class="mt-1 text-sm font-medium text-rose-700 dark:text-rose-300">{{ containerErrors.name }}</p>
+                </label>
+                <label class="block">
+                  <span class="mb-1 block text-sm font-semibold text-slate-600 dark:text-slate-300">Capacity</span>
+                  <input v-model="containerForm.capacity_ml" :aria-invalid="containerErrors.capacity_ml ? 'true' : 'false'" :disabled="isSaving" class="tap w-full rounded-lg border bg-white px-3 dark:bg-slate-950" :class="containerErrors.capacity_ml ? 'border-rose-400 dark:border-rose-700' : 'border-slate-300 dark:border-slate-700'" type="number" min="1" max="10000" aria-label="Container capacity">
+                  <p v-if="containerErrors.capacity_ml" class="mt-1 text-sm font-medium text-rose-700 dark:text-rose-300">{{ containerErrors.capacity_ml }}</p>
+                </label>
+                <label class="flex items-center gap-3 rounded-lg bg-slate-50 px-3 py-3 text-sm font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                  <input v-model="containerForm.is_enabled" :disabled="isSaving" class="h-4 w-4" type="checkbox">
+                  Enabled
+                </label>
+                <div class="grid grid-cols-2 gap-3">
+                  <button class="tap flex items-center justify-center gap-2 rounded-lg bg-water px-4 py-3 font-bold text-white disabled:cursor-not-allowed disabled:opacity-50" type="submit" :disabled="isSaving">
+                    <Save class="h-5 w-5" />
+                    {{ isPending(containerForm.id ? 'update-container' : 'create-container') ? 'Saving…' : (containerForm.id ? 'Save' : 'Create') }}
+                  </button>
+                  <button class="tap rounded-lg border border-slate-300 px-4 py-3 font-bold dark:border-slate-700" type="button" :disabled="isSaving" @click="resetContainerForm">Cancel</button>
+                </div>
+              </form>
+              <div v-for="container in containers" :key="container.id" class="rounded-xl bg-slate-50 px-3 py-3 dark:bg-slate-800">
+                <div class="flex items-start justify-between gap-3">
+                  <div>
+                    <p class="font-bold">{{ container.name }}</p>
+                    <p class="text-sm font-medium text-slate-500 dark:text-slate-400">{{ container.capacity_ml ? `${container.capacity_ml} ml` : 'No capacity set' }}</p>
+                    <p class="mt-1 text-xs font-semibold" :class="container.is_enabled ? 'text-water' : 'text-slate-500 dark:text-slate-400'">{{ container.is_enabled ? 'Enabled' : 'Disabled' }}</p>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <button class="tap rounded-lg border border-slate-300 px-3 py-2 text-sm font-bold dark:border-slate-700" type="button" :disabled="isSaving" @click="editContainer(container)">Edit</button>
+                    <button class="tap flex items-center gap-2 rounded-lg border border-rose-300 px-3 py-2 text-sm font-bold text-rose-700 dark:border-rose-800 dark:text-rose-300" type="button" :disabled="isSaving" @click="deleteContainer(container)">
+                      <Trash2 class="h-4 w-4" />
+                      Delete
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
           </details>
@@ -2147,7 +2377,7 @@ onBeforeUnmount(() => {
             :class="customErrors.volume_ml ? 'border-rose-400 dark:border-rose-700' : 'border-slate-300 dark:border-slate-700'"
             type="number"
             min="1"
-            step="25"
+            max="10000"
             aria-label="Custom volume"
           >
           <p v-if="customErrors.volume_ml" class="text-sm font-medium text-rose-700 dark:text-rose-300">{{ customErrors.volume_ml }}</p>
@@ -2158,7 +2388,7 @@ onBeforeUnmount(() => {
             <option v-for="drink in drinkTypes" :key="drink.id" :value="drink.id">{{ drink.name }}</option>
           </select>
           <p v-if="customErrors.drink_type_id" class="text-sm font-medium text-rose-700 dark:text-rose-300">{{ customErrors.drink_type_id }}</p>
-          <p v-else-if="customDrinkTypeId" class="text-sm font-medium text-slate-500 dark:text-slate-400">{{ hydrationFactorLabel(findDrinkType(customDrinkTypeId)?.hydration_factor ?? 1) }}</p>
+          <p v-else-if="customDrinkTypeId" class="text-sm font-medium text-slate-500 dark:text-slate-400">{{ hydrationFactorLabel(customHydrationFactor) }} · {{ effectiveVolumeLabel(customVolume, customHydrationFactor) }}</p>
           <select v-model.number="customContainerId" class="tap w-full rounded-lg border border-slate-300 bg-white px-3 dark:border-slate-700 dark:bg-slate-950" :disabled="isSaving" aria-label="Container">
             <option :value="null">No container</option>
             <option v-for="container in enabledContainers" :key="container.id" :value="container.id">{{ container.name }} · {{ container.capacity_ml }} ml</option>

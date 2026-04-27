@@ -484,17 +484,19 @@ test('successful profile save shows success feedback', async ({ page }) => {
 
 test('custom intake sends selected drink type', async ({ page }) => {
   let postedDrinkTypeId: number | null = null;
+  let postedVolumeMl: number | null = null;
 
   await page.route('**/api/intake', async (route) => {
     const payload = JSON.parse(route.request().postData() ?? '{}');
     postedDrinkTypeId = payload.drink_type_id ?? null;
+    postedVolumeMl = payload.volume_ml ?? null;
 
     await fulfillJson(route, apiOk({
       event: {
         id: 99,
         event_time: '2026-04-26T11:00:00Z',
-        volume_ml: payload.volume_ml ?? 300,
-        effective_volume_ml: payload.volume_ml ?? 300,
+        volume_ml: payload.volume_ml ?? 245,
+        effective_volume_ml: Math.round((payload.volume_ml ?? 245) * 0.8),
         drink_type_id: payload.drink_type_id,
         hydration_factor: 0.8,
         source: 'manual',
@@ -504,11 +506,14 @@ test('custom intake sends selected drink type', async ({ page }) => {
 
   await page.goto('/');
   await page.getByRole('button', { name: /Custom/i }).click();
+  await page.getByLabel('Custom volume').fill('245');
   await page.getByLabel('Drink type').selectOption('2');
+  await expect(page.getByText('0.80x hydration · 196 ml effective')).toBeVisible();
   await page.getByRole('button', { name: 'Log' }).click();
 
   expect(postedDrinkTypeId).toBe(2);
-  await expect(page.getByText('300 ml logged.')).toBeVisible();
+  expect(postedVolumeMl).toBe(245);
+  await expect(page.getByText('245 ml logged.')).toBeVisible();
 });
 
 test('quick action created in settings can be used on today screen', async ({ page }) => {
@@ -556,18 +561,153 @@ test('quick action created in settings can be used on today screen', async ({ pa
 
   await page.goto('/');
   await page.getByRole('button', { name: 'Settings' }).click();
-  await page.getByRole('heading', { name: 'Quick Actions' }).scrollIntoViewIfNeeded();
-  await page.getByLabel('Name').last().fill('Espresso');
-  await page.getByLabel('Volume').fill('60');
-  await page.getByLabel('Drink type').last().selectOption('2');
-  await page.getByRole('button', { name: 'Create action' }).click();
+  const quickActionsCard = page.locator('details').filter({ has: page.getByRole('heading', { name: 'Quick Actions' }) });
+  await quickActionsCard.getByRole('heading', { name: 'Quick Actions' }).scrollIntoViewIfNeeded();
+  await quickActionsCard.getByLabel('Name').fill('Espresso');
+  await quickActionsCard.getByLabel('Volume').fill('245');
+  await quickActionsCard.getByLabel('Drink type').selectOption('2');
+  await expect(quickActionsCard.getByText('0.80x hydration · 196 ml effective')).toBeVisible();
+  await expect(quickActionsCard.getByRole('button', { name: 'Create' })).toBeVisible();
+  await quickActionsCard.getByRole('button', { name: 'Create' }).click();
   await expect(page.getByText('Quick action created.')).toBeVisible();
+  await quickActionsCard.getByRole('button', { name: 'Edit' }).last().click();
+  await expect(quickActionsCard.getByRole('button', { name: 'Save' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Today' }).click();
   await page.getByRole('button', { name: /Espresso/i }).click();
 
   expect(usedQuickActionId).toBe(5);
   await expect(page.getByText('Espresso logged.')).toBeVisible();
+});
+
+test('container management supports create edit delete flow', async ({ page }) => {
+  let containers = [
+    { id: 1, name: 'Glass', capacity_ml: 250, is_enabled: 1, sort_order: 10 },
+  ];
+
+  await mockApi(page, (method, path) => {
+    if (path === '/api/containers' && method === 'GET') {
+      return apiOk({ items: containers });
+    }
+
+    if (path === '/api/containers' && method === 'POST') {
+      containers = [...containers, { id: 2, name: 'Mug', capacity_ml: 355, is_enabled: 1, sort_order: 20 }];
+      return apiOk({ item: containers[containers.length - 1] }, 201);
+    }
+
+    if (path === '/api/containers/2' && method === 'PATCH') {
+      containers = containers.map((item) => (item.id === 2 ? { ...item, name: 'Big Mug', capacity_ml: 400 } : item));
+      return apiOk({ item: containers.find((item) => item.id === 2) });
+    }
+
+    if (path === '/api/containers/2' && method === 'DELETE') {
+      containers = containers.filter((item) => item.id !== 2);
+      return apiOk({ deleted: true });
+    }
+
+    return defaultApiResponse(method, path);
+  });
+
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Settings' }).click();
+  const containersCard = page.locator('details').filter({ has: page.getByRole('heading', { name: 'Containers' }) });
+
+  await containersCard.getByLabel('Name').fill('Mug');
+  await containersCard.getByLabel('Container capacity').fill('355');
+  await containersCard.getByRole('button', { name: 'Create' }).click();
+  await expect(page.getByText('Container created.')).toBeVisible();
+  await expect(containersCard.getByText('Mug')).toBeVisible();
+
+  await containersCard.getByRole('button', { name: 'Edit' }).last().click();
+  await expect(containersCard.getByRole('button', { name: 'Save' })).toBeVisible();
+  await containersCard.getByLabel('Name').fill('Big Mug');
+  await containersCard.getByLabel('Container capacity').fill('400');
+  await containersCard.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Container saved.')).toBeVisible();
+  await expect(containersCard.getByText('Big Mug')).toBeVisible();
+
+  await containersCard.getByRole('button', { name: 'Delete' }).last().click();
+  await expect(page.getByText('Container deleted.')).toBeVisible();
+});
+
+test('nfc direct volume hides container and quick action mode inherits fields', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Settings' }).click();
+  const nfcCard = page.locator('details').filter({ has: page.getByRole('heading', { name: 'NFC' }) });
+
+  await expect(nfcCard.getByLabel('NFC container')).toHaveCount(0);
+  await nfcCard.getByRole('button', { name: 'Container' }).click();
+  await expect(nfcCard.getByLabel('NFC container')).toBeVisible();
+  await nfcCard.getByRole('button', { name: 'Direct ml' }).click();
+  await expect(nfcCard.getByLabel('NFC container')).toHaveCount(0);
+  await nfcCard.getByRole('button', { name: 'Quick action' }).click();
+  await expect(nfcCard.getByText('This tag inherits drink type and container from selected quick action.')).toBeVisible();
+  await expect(nfcCard.getByLabel('NFC drink type')).toHaveCount(0);
+});
+
+test('history range includes today', async ({ page }) => {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  const today = `${year}-${month}-${day}`;
+
+  await mockApi(page, (method, path) => {
+    if (path === '/api/history' && method === 'GET') {
+      return apiOk({
+        profile: {
+          id: 1,
+          display_name: 'Ismenos User',
+          timezone: 'UTC',
+          daily_target_ml: 2000,
+          preferred_unit: 'ml',
+          theme: 'system',
+        },
+        range: {
+          start_date: today,
+          end_date: today,
+          timezone: 'UTC',
+        },
+        totals: {
+          volume_ml: 245,
+          effective_volume_ml: 245,
+          target_ml: 2000,
+          percent: 12,
+        },
+        days: [
+          {
+            date: today,
+            target_ml: 2000,
+            volume_ml: 245,
+            effective_volume_ml: 245,
+            percent: 12,
+            event_count: 1,
+          },
+        ],
+        events: [
+          {
+            id: 77,
+            event_time: `${today}T10:00:00Z`,
+            volume_ml: 245,
+            effective_volume_ml: 245,
+            drink_type_id: 1,
+            drink_type_name: 'Water',
+            hydration_factor: 1,
+            source: 'manual',
+            quick_action_label: null,
+            undone_at: null,
+          },
+        ],
+      });
+    }
+
+    return defaultApiResponse(method, path);
+  });
+
+  await page.goto('/');
+  await page.getByRole('button', { name: 'History' }).click();
+  await expect(page.getByText('Today')).toBeVisible();
+  await expect(page.getByText('245 ml')).toBeVisible();
 });
 
 test('frontend helper sends csrf header and uses rotated token on next write', async ({ page }) => {
