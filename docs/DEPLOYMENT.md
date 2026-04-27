@@ -144,6 +144,7 @@ Run every 5 or 15 minutes from:
 
 Behavior:
 
+- checks enabled `daily_summary` rules only
 - duplicate-safe
 - sends only after each enabled rule's local `send_time`
 - one summary per rule per local day
@@ -166,10 +167,12 @@ Apprise and browser push are separate:
 
 - `NOTIFICATIONS_ENABLED` and `APPRISE_API_URL` affect only Apprise transport
 - browser push additionally needs VAPID env plus subscription created in Settings
-- Settings lets admin manage Apprise targets and daily summary notification rules
+- Settings lets admin manage browser push subscriptions, Apprise targets, and daily summary notification rules
+- rules can deliver through Browser Push (`target_id=null`) or Apprise (`target_id=<enabled target>`)
 - Browser Push rule delivery works only when at least one browser/device subscription exists
 - Apprise rule delivery works only when `NOTIFICATIONS_ENABLED=true` and target URL is valid
 - only `daily_summary` rules are supported currently
+- reminder rules are not implemented yet
 - Settings supports current-device unsubscribe and remove-all-device cleanup for current user
 
 Useful commands:

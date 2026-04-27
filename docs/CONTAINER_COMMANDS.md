@@ -121,7 +121,8 @@ Command prints clear status for:
 - no active subscriptions
 - send failure
 
-Migrations are explicit. Compose does not run them automatically.
+Manual migrations remain the default flow for validation and local runs.
+Production compose can opt into startup migrations with `AUTO_MIGRATE=true`, but that is not enabled by default.
 
 ## Full Validation Gate
 

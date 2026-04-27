@@ -45,6 +45,10 @@ Use real deploy where possible. Prefer real phones, real browsers, and pinned pr
 ## Notifications
 
 - [ ] Browser push subscription works from Settings.
+- [ ] Apprise target can be created, edited, and deleted in Settings.
+- [ ] Browser Push daily summary rule can be created in Settings.
+- [ ] Apprise daily summary rule can be created in Settings.
+- [ ] Disabled daily summary rule does not send.
 - [ ] `php spark ismenos:test-push` sends test browser notification.
 - [ ] Optional Apprise target sends when enabled.
 - [ ] Apprise and browser push can both be enabled together.

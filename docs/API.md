@@ -12,6 +12,9 @@ Errors use:
 { "ok": false, "error": { "code": "validation_error", "message": "..." } }
 ```
 
+All `/api/*` routes require admin session auth.
+All `POST`, `PATCH`, and `DELETE` routes require a valid CSRF token.
+
 ## Profile
 
 - `GET /api/me`
@@ -88,7 +91,7 @@ Rules:
 - `type` must be `daily_summary`
 - `send_time` must be `HH:MM` or `HH:MM:SS`
 - `timezone` must be valid IANA timezone or `null`
-- `target_id` may be `null` for push delivery, or enabled target id for Apprise delivery
+- `target_id` may be `null` for Browser Push delivery, or enabled target id for Apprise delivery
 - `last_sent_at` is read-only
 
 List responses omit stored key material and return subscription metadata only.

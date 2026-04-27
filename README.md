@@ -89,11 +89,13 @@ Apprise and browser push are separate transports.
 
 - `NOTIFICATIONS_ENABLED=true` with `APPRISE_API_URL` enables Apprise sends
 - `PUSH_NOTIFICATIONS_ENABLED=true` plus VAPID keys enables browser push subscriptions in Settings
-- Settings can manage Apprise targets and daily summary rules
+- Settings manages push subscriptions, Apprise targets, and daily summary rules
+- Daily summary rules can deliver through Browser Push or an Apprise target
 - Browser Push rules require at least one subscribed device on the account
 - Apprise rules require `NOTIFICATIONS_ENABLED=true` and valid target URL
 - Settings can remove current device subscription or remove all device subscriptions for current user
 - only `daily_summary` rules are supported currently
+- reminder rules are not implemented yet
 - test browser push with `docker compose exec app php spark ismenos:test-push`
 
 Daily summary jobs do not run automatically inside app container. If daily summaries are enabled, operator must schedule:
@@ -102,7 +104,7 @@ Daily summary jobs do not run automatically inside app container. If daily summa
 docker compose exec -T app php spark ismenos:daily-summary
 ```
 
-Run via cron, Unraid User Scripts, systemd timer, or similar every 5 or 15 minutes. Command is duplicate-safe and sends only after each rule's local `send_time`.
+Run via cron, Unraid User Scripts, systemd timer, or similar every 5 or 15 minutes. Command is duplicate-safe, checks enabled `daily_summary` rules only, and sends once each local day after each rule's local `send_time`. `AUTO_MIGRATE` is unrelated to notification scheduling.
 
 ## Reverse Proxy
 
