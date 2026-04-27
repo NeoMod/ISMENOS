@@ -1571,7 +1571,7 @@ onBeforeUnmount(() => {
           <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-calm dark:border-slate-800 dark:bg-slate-900">
             <div class="mb-2">
               <h2 class="text-lg font-extrabold">Weekly</h2>
-              <p class="text-sm font-medium text-slate-500 dark:text-slate-400">Readable trend, no page jump.</p>
+              <p class="text-sm font-medium text-slate-500 dark:text-slate-400">your last 7 days, in a cup.</p>
             </div>
             <WeeklyChart :days="weekly.days" :dark="isDark" />
           </div>
