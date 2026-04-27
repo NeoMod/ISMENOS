@@ -177,6 +177,18 @@ function defaultApiResponse(method: string, path: string): MockEnvelope {
     });
   }
 
+  if (path === '/api/notification-targets') {
+    return apiOk({
+      items: [],
+    });
+  }
+
+  if (path === '/api/notification-rules') {
+    return apiOk({
+      items: [],
+    });
+  }
+
   if (path === '/api/intake' && method === 'POST') {
     return apiOk({
       event: {
@@ -366,6 +378,9 @@ test('nfc page visible from settings', async ({ page }) => {
   await expect(page.getByText('Permission')).toBeVisible();
   await expect(page.getByText('This device')).toBeVisible();
   await expect(page.getByText('Account subscriptions')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Notification Management' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Apprise Targets' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Daily Summary Rules' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'NFC' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Create NFC tag' })).toBeVisible();
 });

@@ -166,6 +166,10 @@ Apprise and browser push are separate:
 
 - `NOTIFICATIONS_ENABLED` and `APPRISE_API_URL` affect only Apprise transport
 - browser push additionally needs VAPID env plus subscription created in Settings
+- Settings lets admin manage Apprise targets and daily summary notification rules
+- Browser Push rule delivery works only when at least one browser/device subscription exists
+- Apprise rule delivery works only when `NOTIFICATIONS_ENABLED=true` and target URL is valid
+- only `daily_summary` rules are supported currently
 - Settings supports current-device unsubscribe and remove-all-device cleanup for current user
 
 Useful commands:

@@ -96,6 +96,29 @@ export type PushSubscriptionItem = {
   updated_at?: string | null;
 };
 
+export type NotificationTarget = {
+  id: number;
+  label: string;
+  name: string;
+  service_url: string;
+  enabled: boolean;
+  type: string;
+  created_at?: string | null;
+  updated_at?: string | null;
+};
+
+export type NotificationRule = {
+  id: number;
+  type: 'daily_summary';
+  enabled: boolean;
+  send_time: string;
+  timezone: string | null;
+  target_id: number | null;
+  last_sent_at?: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+};
+
 type HistoryQuery = {
   end?: string;
   start?: string;
@@ -337,6 +360,14 @@ export const api = {
   containers: () => request<{ items: Container[] }>('/api/containers'),
   nfcTags: () => request<{ items: NfcTag[] }>('/api/nfc-tags'),
   createNfcTag: (payload: Record<string, unknown>) => request<{ item: NfcTag }>('/api/nfc-tags', { method: 'POST', body: JSON.stringify(payload) }),
+  notificationTargets: () => request<{ items: NotificationTarget[] }>('/api/notification-targets'),
+  createNotificationTarget: (payload: Record<string, unknown>) => request<{ item: NotificationTarget }>('/api/notification-targets', { method: 'POST', body: JSON.stringify(payload) }),
+  updateNotificationTarget: (id: number, payload: Record<string, unknown>) => request<{ item: NotificationTarget }>(`/api/notification-targets/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  deleteNotificationTarget: (id: number) => request<{ deleted: boolean }>(`/api/notification-targets/${id}`, { method: 'DELETE' }),
+  notificationRules: () => request<{ items: NotificationRule[] }>('/api/notification-rules'),
+  createNotificationRule: (payload: Record<string, unknown>) => request<{ item: NotificationRule }>('/api/notification-rules', { method: 'POST', body: JSON.stringify(payload) }),
+  updateNotificationRule: (id: number, payload: Record<string, unknown>) => request<{ item: NotificationRule }>(`/api/notification-rules/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  deleteNotificationRule: (id: number) => request<{ deleted: boolean }>(`/api/notification-rules/${id}`, { method: 'DELETE' }),
   pushConfig: () => request<PushConfig>('/api/push/config'),
   pushSubscriptions: () => request<{ items: PushSubscriptionItem[] }>('/api/push-subscriptions'),
   createPushSubscription: (payload: Record<string, unknown>) => request<{ item: PushSubscriptionItem }>('/api/push-subscriptions', { method: 'POST', body: JSON.stringify(payload) }),

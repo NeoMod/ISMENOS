@@ -89,7 +89,11 @@ Apprise and browser push are separate transports.
 
 - `NOTIFICATIONS_ENABLED=true` with `APPRISE_API_URL` enables Apprise sends
 - `PUSH_NOTIFICATIONS_ENABLED=true` plus VAPID keys enables browser push subscriptions in Settings
+- Settings can manage Apprise targets and daily summary rules
+- Browser Push rules require at least one subscribed device on the account
+- Apprise rules require `NOTIFICATIONS_ENABLED=true` and valid target URL
 - Settings can remove current device subscription or remove all device subscriptions for current user
+- only `daily_summary` rules are supported currently
 - test browser push with `docker compose exec app php spark ismenos:test-push`
 
 Daily summary jobs do not run automatically inside app container. If daily summaries are enabled, operator must schedule:
