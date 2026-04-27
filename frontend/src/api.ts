@@ -74,6 +74,8 @@ export type NfcTag = {
   mode: string;
   quick_action_id: number | null;
   volume_ml: number | null;
+  drink_type_id?: number | null;
+  container_id?: number | null;
   is_enabled: number;
   short_path: string;
   short_url?: string;
@@ -356,6 +358,9 @@ export const api = {
   logIntake: (payload: Record<string, unknown>) => request<{ event: IntakeEvent }>('/api/intake', { method: 'POST', body: JSON.stringify(payload) }),
   undo: (id: number) => request<{ event: IntakeEvent }>(`/api/intake/${id}/undo`, { method: 'POST' }),
   quickActions: () => request<{ items: QuickAction[] }>('/api/quick-actions'),
+  createQuickAction: (payload: Record<string, unknown>) => request<{ item: QuickAction }>('/api/quick-actions', { method: 'POST', body: JSON.stringify(payload) }),
+  updateQuickAction: (id: number, payload: Record<string, unknown>) => request<{ item: QuickAction }>(`/api/quick-actions/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  deleteQuickAction: (id: number) => request<{ deleted: boolean }>(`/api/quick-actions/${id}`, { method: 'DELETE' }),
   drinkTypes: () => request<{ items: DrinkType[] }>('/api/drink-types'),
   containers: () => request<{ items: Container[] }>('/api/containers'),
   nfcTags: () => request<{ items: NfcTag[] }>('/api/nfc-tags'),

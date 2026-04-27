@@ -16,11 +16,14 @@
 html,
 body,
 #app {
+  height: 100%;
   min-height: 100%;
 }
 
 body {
   margin: 0;
+  min-height: 100dvh;
+  overflow: hidden;
   background: #f8fafc;
 }
 
@@ -29,6 +32,7 @@ input,
 select,
 textarea {
   font: inherit;
+  font-size: 16px;
 }
 
 .tap {

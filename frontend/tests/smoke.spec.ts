@@ -79,19 +79,19 @@ function defaultApiResponse(method: string, path: string): MockEnvelope {
         timezone: 'UTC',
       },
       totals: {
-        volume_ml: 850,
-        effective_volume_ml: 850,
+        volume_ml: 1050,
+        effective_volume_ml: 970,
         target_ml: 2000,
-        percent: 42.5,
+        percent: 48.5,
       },
       days: [
         {
           date: '2026-04-26',
           target_ml: 2000,
-          volume_ml: 850,
-          effective_volume_ml: 850,
-          percent: 42.5,
-          event_count: 3,
+          volume_ml: 1050,
+          effective_volume_ml: 970,
+          percent: 48.5,
+          event_count: 4,
         },
       ],
       events: [
@@ -105,6 +105,20 @@ function defaultApiResponse(method: string, path: string): MockEnvelope {
           hydration_factor: 1,
           source: 'manual',
           quick_action_label: 'Glass',
+          container_name: 'Glass',
+          undone_at: null,
+        },
+        {
+          id: 2,
+          event_time: '2026-04-26T10:15:00Z',
+          volume_ml: 200,
+          effective_volume_ml: 160,
+          drink_type_id: 2,
+          drink_type_name: 'Coffee',
+          hydration_factor: 0.8,
+          source: 'manual',
+          quick_action_label: null,
+          container_name: 'Mug',
           undone_at: null,
         },
       ],
@@ -128,6 +142,9 @@ function defaultApiResponse(method: string, path: string): MockEnvelope {
     return apiOk({
       items: [
         { id: 1, name: 'Water', hydration_factor: 1, color: '#1479f2', is_default: 1 },
+        { id: 2, name: 'Coffee', hydration_factor: 0.8, color: '#92400e', is_default: 0 },
+        { id: 3, name: 'Tea', hydration_factor: 0.9, color: '#16a34a', is_default: 0 },
+        { id: 4, name: 'Sports drink', hydration_factor: 1, color: '#ea580c', is_default: 0 },
       ],
     });
   }
@@ -366,7 +383,22 @@ test('history page visible', async ({ page }) => {
   await page.getByRole('button', { name: 'History' }).click();
 
   await expect(page.getByRole('heading', { name: 'Daily' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Events' })).toBeVisible();
+  await expect(page.getByText('Coffee · 0.80x hydration · Mug')).toBeVisible();
   await expect(page.getByRole('link', { name: 'CSV' })).toBeVisible();
+});
+
+test('mobile stats keeps bottom nav visible', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Stats' }).click();
+
+  const settingsButton = page.getByRole('button', { name: 'Settings' });
+  const box = await settingsButton.boundingBox();
+
+  expect(box).not.toBeNull();
+  expect((box?.y ?? 1000) + (box?.height ?? 0)).toBeLessThanOrEqual(844);
+  await expect(page.getByRole('heading', { name: 'Weekly' })).toBeVisible();
 });
 
 test('nfc page visible from settings', async ({ page }) => {
@@ -448,6 +480,94 @@ test('successful profile save shows success feedback', async ({ page }) => {
   await page.getByRole('button', { name: 'Save' }).click();
 
   await expect(page.getByText('Profile saved.')).toBeVisible();
+});
+
+test('custom intake sends selected drink type', async ({ page }) => {
+  let postedDrinkTypeId: number | null = null;
+
+  await page.route('**/api/intake', async (route) => {
+    const payload = JSON.parse(route.request().postData() ?? '{}');
+    postedDrinkTypeId = payload.drink_type_id ?? null;
+
+    await fulfillJson(route, apiOk({
+      event: {
+        id: 99,
+        event_time: '2026-04-26T11:00:00Z',
+        volume_ml: payload.volume_ml ?? 300,
+        effective_volume_ml: payload.volume_ml ?? 300,
+        drink_type_id: payload.drink_type_id,
+        hydration_factor: 0.8,
+        source: 'manual',
+      },
+    }, 201));
+  });
+
+  await page.goto('/');
+  await page.getByRole('button', { name: /Custom/i }).click();
+  await page.getByLabel('Drink type').selectOption('2');
+  await page.getByRole('button', { name: 'Log' }).click();
+
+  expect(postedDrinkTypeId).toBe(2);
+  await expect(page.getByText('300 ml logged.')).toBeVisible();
+});
+
+test('quick action created in settings can be used on today screen', async ({ page }) => {
+  let quickActions = [
+    { id: 1, label: 'Sip', volume_ml: 100, drink_type_id: 1, container_id: null, icon: 'sip', color: '#1479f2', is_enabled: 1, sort_order: 10 },
+    { id: 2, label: 'Glass', volume_ml: 250, drink_type_id: 1, container_id: 1, icon: 'glass-water', color: '#14a673', is_enabled: 1, sort_order: 20 },
+    { id: 3, label: 'Bottle', volume_ml: 500, drink_type_id: 1, container_id: null, icon: 'bottle', color: '#d99027', is_enabled: 1, sort_order: 30 },
+    { id: 4, label: 'Custom', volume_ml: null, drink_type_id: 1, container_id: null, icon: 'plus', color: '#334155', is_enabled: 1, sort_order: 40 },
+  ];
+  let usedQuickActionId: number | null = null;
+
+  await mockApi(page, (method, path) => {
+    if (path === '/api/quick-actions' && method === 'GET') {
+      return apiOk({ items: quickActions });
+    }
+
+    if (path === '/api/quick-actions' && method === 'POST') {
+      quickActions = [
+        ...quickActions,
+        { id: 5, label: 'Espresso', volume_ml: 60, drink_type_id: 2, container_id: null, icon: 'sip', color: '#92400e', is_enabled: 1, sort_order: 50 },
+      ];
+
+      return apiOk({ item: quickActions[quickActions.length - 1] }, 201);
+    }
+
+    return defaultApiResponse(method, path);
+  });
+
+  await page.route('**/api/intake', async (route) => {
+    const payload = JSON.parse(route.request().postData() ?? '{}');
+    usedQuickActionId = payload.quick_action_id ?? null;
+
+    await fulfillJson(route, apiOk({
+      event: {
+        id: 105,
+        event_time: '2026-04-26T12:00:00Z',
+        volume_ml: 60,
+        effective_volume_ml: 48,
+        drink_type_id: 2,
+        hydration_factor: 0.8,
+        source: 'quick_action',
+      },
+    }, 201));
+  });
+
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await page.getByRole('heading', { name: 'Quick Actions' }).scrollIntoViewIfNeeded();
+  await page.getByLabel('Name').last().fill('Espresso');
+  await page.getByLabel('Volume').fill('60');
+  await page.getByLabel('Drink type').last().selectOption('2');
+  await page.getByRole('button', { name: 'Create action' }).click();
+  await expect(page.getByText('Quick action created.')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Today' }).click();
+  await page.getByRole('button', { name: /Espresso/i }).click();
+
+  expect(usedQuickActionId).toBe(5);
+  await expect(page.getByText('Espresso logged.')).toBeVisible();
 });
 
 test('frontend helper sends csrf header and uses rotated token on next write', async ({ page }) => {

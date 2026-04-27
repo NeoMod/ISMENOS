@@ -92,14 +92,25 @@ const nfcForm = ref({
   action_type: 'log_intake',
   quick_action_id: null as number | null,
   volume_ml: 250,
+  drink_type_id: 1 as number | null,
+  container_id: null as number | null,
   custom_url: '',
 });
 const createdNfcUrl = ref('');
 const profileErrors = ref<FieldErrors>({});
 const nfcErrors = ref<FieldErrors>({});
 const customErrors = ref<FieldErrors>({});
+const quickActionErrors = ref<FieldErrors>({});
 const notificationTargetErrors = ref<FieldErrors>({});
 const notificationRuleErrors = ref<FieldErrors>({});
+const quickActionForm = ref({
+  id: null as number | null,
+  label: '',
+  volume_ml: '250',
+  drink_type_id: 1 as number | null,
+  container_id: null as number | null,
+  is_enabled: true,
+});
 const notificationTargetForm = ref({
   id: null as number | null,
   label: '',
@@ -122,8 +133,20 @@ const todayTarget = computed(() => today.value.totals.target_ml || profile.value
 const todayPercent = computed(() => Math.min(999, Math.round((todayValue.value / Math.max(todayTarget.value, 1)) * 100)));
 const activeEvents = computed(() => today.value.events.filter((event) => event.volume_ml > 0 && !event.undone_at).slice(0, 5));
 const lastUndoable = computed(() => today.value.events.find((event) => event.volume_ml > 0 && !event.undone_at));
-const volumeQuickActions = computed(() => quickActions.value.filter((item) => item.volume_ml));
+const quickActionsSorted = computed(() => quickActions.value.slice().sort((left, right) => left.sort_order - right.sort_order || left.id - right.id));
+const activeQuickActions = computed(() => quickActionsSorted.value.filter((item) => item.is_enabled));
+const volumeQuickActions = computed(() => activeQuickActions.value.filter((item) => item.volume_ml));
 const enabledContainers = computed(() => containers.value.filter((item) => item.is_enabled && item.capacity_ml));
+const defaultDrinkTypeId = computed(() => {
+  const explicitDefault = drinkTypes.value.find((item) => item.is_default);
+  if (explicitDefault) {
+    return explicitDefault.id;
+  }
+
+  const water = drinkTypes.value.find((item) => item.name.trim().toLowerCase() === 'water');
+  return water?.id ?? drinkTypes.value[0]?.id ?? null;
+});
+const drinkTypesMissing = computed(() => drinkTypes.value.length === 0);
 const enabledNotificationTargets = computed(() => notificationTargets.value.filter((item) => item.enabled));
 const pushConfigured = computed(() => Boolean(pushConfig.value?.enabled && pushConfig.value.public_key));
 const pushCurrentEndpoint = computed(() => pushDeviceSubscription.value?.endpoint ?? null);
@@ -279,7 +302,33 @@ function validateCustomForm(): boolean {
     setFieldError(customErrors, 'volume_ml', 'Volume must be greater than zero.');
   }
 
+  if (!customDrinkTypeId.value) {
+    setFieldError(customErrors, 'drink_type_id', 'Choose a drink type first.');
+  }
+
   return Object.keys(customErrors.value).length === 0;
+}
+
+function validateQuickActionForm(): boolean {
+  clearFieldErrors(quickActionErrors);
+
+  if (quickActionForm.value.label.trim() === '') {
+    setFieldError(quickActionErrors, 'label', 'Quick action name is required.');
+  }
+
+  const volumeText = quickActionForm.value.volume_ml.trim();
+  if (volumeText !== '') {
+    const volume = Number(volumeText);
+    if (!Number.isFinite(volume) || volume < 1) {
+      setFieldError(quickActionErrors, 'volume_ml', 'Volume must be blank or greater than zero.');
+    }
+  }
+
+  if (!quickActionForm.value.drink_type_id) {
+    setFieldError(quickActionErrors, 'drink_type_id', 'Choose a drink type.');
+  }
+
+  return Object.keys(quickActionErrors.value).length === 0;
 }
 
 function validateNotificationTargetForm(): boolean {
@@ -379,6 +428,36 @@ function applyCustomApiValidation(caught: unknown): boolean {
     return true;
   }
 
+  if (detail.includes('drink_type_id')) {
+    setFieldError(customErrors, 'drink_type_id', 'Choose a drink type first.');
+    return true;
+  }
+
+  return false;
+}
+
+function applyQuickActionApiValidation(caught: unknown): boolean {
+  const error = toApiError(caught);
+  if (error.kind !== 'validation') {
+    return false;
+  }
+
+  const detail = errorDetail(caught);
+  if (detail.includes('label')) {
+    setFieldError(quickActionErrors, 'label', 'Quick action name is required.');
+    return true;
+  }
+
+  if (detail.includes('volume_ml')) {
+    setFieldError(quickActionErrors, 'volume_ml', 'Volume must be blank or greater than zero.');
+    return true;
+  }
+
+  if (detail.includes('drink_type_id')) {
+    setFieldError(quickActionErrors, 'drink_type_id', 'Choose a drink type.');
+    return true;
+  }
+
   return false;
 }
 
@@ -442,6 +521,18 @@ function resetNotificationTargetForm() {
   clearFieldErrors(notificationTargetErrors);
 }
 
+function resetQuickActionForm() {
+  quickActionForm.value = {
+    id: null,
+    label: '',
+    volume_ml: '250',
+    drink_type_id: defaultDrinkTypeId.value,
+    container_id: null,
+    is_enabled: true,
+  };
+  clearFieldErrors(quickActionErrors);
+}
+
 function resetNotificationRuleForm() {
   notificationRuleForm.value = {
     id: null,
@@ -464,6 +555,18 @@ function editNotificationTarget(target: NotificationTarget) {
   clearFieldErrors(notificationTargetErrors);
 }
 
+function editQuickAction(action: QuickAction) {
+  quickActionForm.value = {
+    id: action.id,
+    label: action.label,
+    volume_ml: action.volume_ml === null ? '' : String(action.volume_ml),
+    drink_type_id: action.drink_type_id ?? defaultDrinkTypeId.value,
+    container_id: action.container_id,
+    is_enabled: Boolean(action.is_enabled),
+  };
+  clearFieldErrors(quickActionErrors);
+}
+
 function editNotificationRule(rule: NotificationRule) {
   notificationRuleForm.value = {
     id: rule.id,
@@ -482,6 +585,86 @@ function ruleDeliveryLabel(rule: NotificationRule) {
   }
 
   return notificationTargets.value.find((item) => item.id === rule.target_id)?.label ?? 'Apprise target';
+}
+
+function findDrinkType(drinkTypeId: number | null | undefined) {
+  return drinkTypes.value.find((item) => item.id === drinkTypeId) ?? null;
+}
+
+function findContainer(containerId: number | null | undefined) {
+  return containers.value.find((item) => item.id === containerId) ?? null;
+}
+
+function findQuickAction(quickActionId: number | null | undefined) {
+  return quickActions.value.find((item) => item.id === quickActionId) ?? null;
+}
+
+function drinkTypeName(drinkTypeId: number | null | undefined, fallback = 'Water') {
+  return findDrinkType(drinkTypeId)?.name ?? fallback;
+}
+
+function hydrationFactorValue(value: string | number | null | undefined) {
+  const factor = Number(value ?? 1);
+  return Number.isFinite(factor) ? factor : 1;
+}
+
+function hydrationFactorLabel(value: string | number | null | undefined) {
+  return `${hydrationFactorValue(value).toFixed(2)}x hydration`;
+}
+
+function quickActionSubtitle(action: QuickAction) {
+  const parts = [
+    action.volume_ml ? formatVolume(action.volume_ml) : 'Custom amount',
+    drinkTypeName(action.drink_type_id),
+  ];
+
+  const container = findContainer(action.container_id);
+  if (container?.capacity_ml) {
+    parts.push(container.name);
+  }
+
+  return parts.join(' · ');
+}
+
+function eventMeta(event: IntakeEvent) {
+  const parts = [drinkTypeName(event.drink_type_id, event.drink_type_name || 'Water')];
+
+  if (hydrationFactorValue(event.hydration_factor) !== 1) {
+    parts.push(hydrationFactorLabel(event.hydration_factor));
+  }
+
+  if (event.container_name) {
+    parts.push(event.container_name);
+  }
+
+  return parts.join(' · ');
+}
+
+function nfcTagMeta(tag: NfcTag) {
+  const action = findQuickAction(tag.quick_action_id);
+  const parts = [action ? action.label : (tag.volume_ml ? formatVolume(tag.volume_ml) : 'Custom amount')];
+
+  if (!action) {
+    parts.push(drinkTypeName(tag.drink_type_id));
+    const container = findContainer(tag.container_id);
+    if (container) {
+      parts.push(container.name);
+    }
+  }
+
+  return parts.join(' · ');
+}
+
+function suggestQuickActionIcon(label: string, volumeMl: number | null) {
+  const normalized = label.toLowerCase();
+  if (normalized.includes('bottle') || (volumeMl !== null && volumeMl >= 500)) return 'bottle';
+  if (normalized.includes('glass') || normalized.includes('cup') || normalized.includes('tea')) return 'glass-water';
+  if (volumeMl === null) return 'plus';
+  return 'sip';
+}
+
+function suggestQuickActionColor(drinkTypeId: number | null) {
+  return findDrinkType(drinkTypeId)?.color ?? '#1479f2';
 }
 
 function formatSentAt(value: string | null | undefined) {
@@ -696,7 +879,11 @@ async function loadAll() {
     drinkTypes.value = drinks.items.length ? drinks.items : drinkTypes.value;
     containers.value = containerData.items;
     nfcTags.value = tags.items;
-    customDrinkTypeId.value = drinkTypes.value[0]?.id ?? null;
+    customDrinkTypeId.value = defaultDrinkTypeId.value;
+    nfcForm.value.drink_type_id = defaultDrinkTypeId.value;
+    if (quickActionForm.value.id === null) {
+      quickActionForm.value.drink_type_id = defaultDrinkTypeId.value;
+    }
   } catch (caught) {
     error.value = errorMessage(caught);
   } finally {
@@ -729,7 +916,8 @@ async function refreshStats() {
 async function logAction(action: QuickAction) {
   if (!action.volume_ml) {
     customOpen.value = true;
-    customDrinkTypeId.value = action.drink_type_id ?? drinkTypes.value[0]?.id ?? null;
+    customDrinkTypeId.value = action.drink_type_id ?? defaultDrinkTypeId.value;
+    customContainerId.value = action.container_id ?? null;
     return;
   }
 
@@ -762,6 +950,8 @@ async function logCustom() {
   if (success) {
     customOpen.value = false;
     customNote.value = '';
+    customContainerId.value = null;
+    customDrinkTypeId.value = defaultDrinkTypeId.value;
     clearFieldErrors(customErrors);
   }
 }
@@ -808,6 +998,8 @@ async function createNfcTag() {
       ...nfcForm.value,
       quick_action_id: nfcForm.value.quick_action_id || null,
       volume_ml: nfcForm.value.quick_action_id ? null : nfcForm.value.volume_ml,
+      drink_type_id: nfcForm.value.quick_action_id ? null : nfcForm.value.drink_type_id,
+      container_id: nfcForm.value.quick_action_id ? null : nfcForm.value.container_id,
       custom_url: nfcForm.value.mode === 'custom_url_redirect' || nfcForm.value.action_type === 'custom_url'
         ? nfcForm.value.custom_url
         : null,
@@ -1007,6 +1199,63 @@ async function saveNotificationTarget() {
   }
 }
 
+async function saveQuickAction() {
+  if (!validateQuickActionForm()) {
+    return;
+  }
+
+  const editingId = quickActionForm.value.id;
+  const volumeText = quickActionForm.value.volume_ml.trim();
+  const volumeMl = volumeText === '' ? null : Number(volumeText);
+
+  const success = await runMutation(editingId ? 'update-quick-action' : 'create-quick-action', async () => {
+    const payload = {
+      label: quickActionForm.value.label.trim(),
+      volume_ml: volumeMl,
+      drink_type_id: quickActionForm.value.drink_type_id,
+      container_id: quickActionForm.value.container_id || null,
+      icon: suggestQuickActionIcon(quickActionForm.value.label.trim(), volumeMl),
+      color: suggestQuickActionColor(quickActionForm.value.drink_type_id),
+      is_enabled: quickActionForm.value.is_enabled,
+      sort_order: editingId
+        ? quickActions.value.find((item) => item.id === editingId)?.sort_order ?? 0
+        : ((Math.max(0, ...quickActions.value.map((item) => item.sort_order)) || 0) + 10),
+    };
+
+    if (editingId) {
+      await api.updateQuickAction(editingId, payload);
+    } else {
+      await api.createQuickAction(payload);
+    }
+
+    quickActions.value = (await api.quickActions()).items;
+  }, {
+    successMessage: editingId ? 'Quick action saved.' : 'Quick action created.',
+    onError: applyQuickActionApiValidation,
+  });
+
+  if (success) {
+    resetQuickActionForm();
+  }
+}
+
+async function deleteQuickAction(action: QuickAction) {
+  if (!window.confirm(`Delete quick action "${action.label}"?`)) {
+    return;
+  }
+
+  const success = await runMutation('delete-quick-action', async () => {
+    await api.deleteQuickAction(action.id);
+    quickActions.value = (await api.quickActions()).items;
+  }, {
+    successMessage: 'Quick action deleted.',
+  });
+
+  if (success && quickActionForm.value.id === action.id) {
+    resetQuickActionForm();
+  }
+}
+
 async function deleteNotificationTarget(target: NotificationTarget) {
   if (!window.confirm(`Delete Apprise target "${target.label}"?`)) {
     return;
@@ -1125,6 +1374,7 @@ onMounted(() => {
   loadAll();
   loadPushState();
   loadNotificationSettings();
+  resetQuickActionForm();
 });
 
 onBeforeUnmount(() => {
@@ -1137,12 +1387,13 @@ onBeforeUnmount(() => {
   <div :class="{ dark: isDark }" class="bg-slate-50 text-ink transition-colors dark:bg-slate-950 dark:text-slate-50">
     <ToastStack :toasts="toasts" @dismiss="dismissToast" />
 
-    <div class="mx-auto flex min-h-[100dvh] w-full max-w-[640px] flex-col">
-      <main class="flex-1 overflow-y-auto overscroll-contain px-4 pb-6 pt-5">
-        <header class="mb-5 flex items-center justify-between">
+    <div class="mx-auto flex h-[100dvh] w-full max-w-[720px] flex-col overflow-hidden">
+      <main class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-8 pt-4 sm:px-5">
+        <header class="mb-5 flex items-center justify-between gap-3">
           <div>
             <p class="text-sm font-semibold uppercase tracking-normal text-water">ISMENOS</p>
             <h1 class="mt-1 text-2xl font-extrabold tracking-normal">{{ activeTitle }}</h1>
+            <p class="mt-1 text-sm font-medium text-slate-500 dark:text-slate-400">{{ profile.display_name }}</p>
           </div>
           <div class="flex items-center gap-2">
             <button
@@ -1169,47 +1420,78 @@ onBeforeUnmount(() => {
           {{ error }}
         </div>
 
-        <section v-show="activeTab === 'today'" class="space-y-5">
-          <div class="rounded-lg border border-slate-200 bg-white p-5 shadow-calm dark:border-slate-800 dark:bg-slate-900">
-            <ProgressRing :value="todayValue" :target="todayTarget" :percent="todayPercent" />
-            <button
-              class="tap mt-3 flex w-full items-center justify-center gap-2 rounded-lg bg-ink px-4 font-bold text-white disabled:cursor-not-allowed disabled:opacity-50 dark:bg-water"
-              type="button"
-              :disabled="!lastUndoable || isSaving"
-              @click="undoLast"
-            >
-              <Undo2 class="h-5 w-5" />
-              {{ isPending('undo-last') ? 'Undoing…' : 'Undo last event' }}
-            </button>
+        <section v-show="activeTab === 'today'" class="space-y-4 pb-2">
+          <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-calm dark:border-slate-800 dark:bg-slate-900">
+            <div class="grid items-center gap-4 sm:grid-cols-[auto,1fr]">
+              <ProgressRing :value="todayValue" :target="todayTarget" :percent="todayPercent" />
+              <div class="space-y-3">
+                <div>
+                  <p class="text-sm font-semibold uppercase tracking-wide text-water">Daily progress</p>
+                  <p class="mt-1 text-3xl font-extrabold">{{ todayPercent }}%</p>
+                  <p class="mt-1 text-sm font-medium text-slate-500 dark:text-slate-400">{{ formatVolume(todayValue) }} of {{ formatVolume(todayTarget) }}</p>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                  <div class="rounded-xl bg-slate-50 px-3 py-3 dark:bg-slate-800">
+                    <p class="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Events</p>
+                    <p class="mt-1 text-xl font-extrabold">{{ today.events.filter((event) => event.volume_ml > 0 && !event.undone_at).length }}</p>
+                  </div>
+                  <div class="rounded-xl bg-slate-50 px-3 py-3 dark:bg-slate-800">
+                    <p class="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Remaining</p>
+                    <p class="mt-1 text-xl font-extrabold">{{ formatVolume(Math.max(todayTarget - todayValue, 0)) }}</p>
+                  </div>
+                </div>
+                <button
+                  class="tap inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-300 px-4 py-3 text-sm font-bold text-slate-700 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:text-slate-200"
+                  type="button"
+                  :disabled="!lastUndoable || isSaving"
+                  @click="undoLast"
+                >
+                  <Undo2 class="h-4 w-4" />
+                  {{ isPending('undo-last') ? 'Undoing…' : 'Undo last event' }}
+                </button>
+              </div>
+            </div>
           </div>
 
-          <div class="grid grid-cols-2 gap-3">
+          <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-calm dark:border-slate-800 dark:bg-slate-900">
+            <div class="mb-3 flex items-center justify-between">
+              <div>
+                <h2 class="text-lg font-extrabold">Quick log</h2>
+                <p class="text-sm font-medium text-slate-500 dark:text-slate-400">Fast taps for common drinks.</p>
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
             <button
-              v-for="action in quickActions"
+              v-for="action in activeQuickActions"
               :key="action.id"
               type="button"
-              class="tap rounded-lg border border-slate-200 bg-white p-4 text-left shadow-calm transition active:scale-[0.99] dark:border-slate-800 dark:bg-slate-900"
+              class="tap rounded-2xl border border-slate-200 bg-slate-50 p-4 text-left shadow-sm transition active:scale-[0.99] dark:border-slate-700 dark:bg-slate-800"
               :disabled="isSaving"
               @click="logAction(action)"
             >
               <component :is="quickIcon(action)" class="mb-4 h-7 w-7" :style="{ color: action.color }" />
               <span class="block text-lg font-extrabold">{{ action.label }}</span>
-              <span class="mt-1 block text-sm font-medium text-slate-500 dark:text-slate-400">{{ action.volume_ml ? formatVolume(action.volume_ml) : 'Custom' }}</span>
+              <span class="mt-1 block text-sm font-medium text-slate-500 dark:text-slate-400">{{ quickActionSubtitle(action) }}</span>
             </button>
           </div>
+          </div>
 
-          <div class="rounded-lg border border-slate-200 bg-white p-4 shadow-calm dark:border-slate-800 dark:bg-slate-900">
+          <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-calm dark:border-slate-800 dark:bg-slate-900">
             <div class="mb-3 flex items-center justify-between">
-              <h2 class="text-lg font-extrabold">History</h2>
+              <div>
+                <h2 class="text-lg font-extrabold">Recent</h2>
+                <p class="text-sm font-medium text-slate-500 dark:text-slate-400">Latest intake on this account.</p>
+              </div>
               <button class="tap grid place-items-center rounded-lg text-water" type="button" title="History" @click="activeTab = 'history'">
                 <ChevronRight class="h-5 w-5" />
               </button>
             </div>
             <div class="space-y-2">
-              <div v-for="event in activeEvents" :key="event.id" class="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-3 dark:bg-slate-800">
-                <div>
+              <div v-for="event in activeEvents" :key="event.id" class="flex items-start justify-between gap-3 rounded-xl bg-slate-50 px-3 py-3 dark:bg-slate-800">
+                <div class="min-w-0">
                   <p class="font-bold">{{ event.quick_action_label || event.drink_type_name || 'Water' }}</p>
-                  <p class="text-sm text-slate-500 dark:text-slate-400">{{ formatTime(event) }} · {{ event.source }}</p>
+                  <p class="truncate text-sm text-slate-500 dark:text-slate-400">{{ eventMeta(event) }}</p>
+                  <p class="mt-1 text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">{{ formatTime(event) }} · {{ event.source }}</p>
                 </div>
                 <span class="font-extrabold text-water">{{ formatVolume(event.volume_ml) }}</span>
               </div>
@@ -1220,8 +1502,8 @@ onBeforeUnmount(() => {
           </div>
         </section>
 
-        <section v-show="activeTab === 'history'" class="space-y-4">
-          <div class="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white p-3 shadow-calm dark:border-slate-800 dark:bg-slate-900">
+        <section v-show="activeTab === 'history'" class="space-y-4 pb-2">
+          <div class="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-calm dark:border-slate-800 dark:bg-slate-900">
             <div>
               <p class="text-sm font-semibold text-slate-500 dark:text-slate-400">Range</p>
               <p class="text-base font-extrabold">{{ historyRangeLabel }}</p>
@@ -1250,10 +1532,10 @@ onBeforeUnmount(() => {
               JSON
             </a>
           </div>
-          <div class="rounded-lg border border-slate-200 bg-white p-4 shadow-calm dark:border-slate-800 dark:bg-slate-900">
+          <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-calm dark:border-slate-800 dark:bg-slate-900">
             <h2 class="mb-3 text-lg font-extrabold">Daily</h2>
             <div class="space-y-2">
-              <div v-for="day in history.days.slice().reverse()" :key="day.date" class="rounded-lg bg-slate-50 p-3 dark:bg-slate-800">
+              <div v-for="day in history.days.slice().reverse()" :key="day.date" class="rounded-xl bg-slate-50 p-3 dark:bg-slate-800">
                 <div class="mb-2 flex items-center justify-between">
                   <span class="font-bold">{{ new Date(day.date + 'T00:00:00').toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }) }}</span>
                   <span class="font-extrabold text-water">{{ formatVolume(day.effective_volume_ml) }}</span>
@@ -1267,19 +1549,38 @@ onBeforeUnmount(() => {
               </div>
             </div>
           </div>
+          <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-calm dark:border-slate-800 dark:bg-slate-900">
+            <h2 class="mb-3 text-lg font-extrabold">Events</h2>
+            <div class="space-y-2">
+              <div v-for="event in history.events.filter((item) => item.volume_ml > 0 && !item.undone_at)" :key="event.id" class="flex items-start justify-between gap-3 rounded-xl bg-slate-50 px-3 py-3 dark:bg-slate-800">
+                <div class="min-w-0">
+                  <p class="font-bold">{{ event.quick_action_label || event.drink_type_name || 'Water' }}</p>
+                  <p class="truncate text-sm text-slate-500 dark:text-slate-400">{{ eventMeta(event) }}</p>
+                  <p class="mt-1 text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">{{ new Date(event.event_time.endsWith('Z') ? event.event_time : `${event.event_time}Z`).toLocaleDateString([], { month: 'short', day: 'numeric' }) }} · {{ formatTime(event) }} · {{ event.source }}</p>
+                </div>
+                <span class="font-extrabold text-water">{{ formatVolume(event.volume_ml) }}</span>
+              </div>
+              <div v-if="history.events.filter((item) => item.volume_ml > 0 && !item.undone_at).length === 0" class="rounded-xl bg-slate-50 px-3 py-4 text-sm font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+                No matching events in this range.
+              </div>
+            </div>
+          </div>
         </section>
 
-        <section v-show="activeTab === 'stats'" class="space-y-4">
-          <div class="rounded-lg border border-slate-200 bg-white p-4 shadow-calm dark:border-slate-800 dark:bg-slate-900">
-            <h2 class="mb-2 text-lg font-extrabold">Weekly</h2>
+        <section v-show="activeTab === 'stats'" class="space-y-4 pb-2">
+          <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-calm dark:border-slate-800 dark:bg-slate-900">
+            <div class="mb-2">
+              <h2 class="text-lg font-extrabold">Weekly</h2>
+              <p class="text-sm font-medium text-slate-500 dark:text-slate-400">Readable trend, no page jump.</p>
+            </div>
             <WeeklyChart :days="weekly.days" :dark="isDark" />
           </div>
           <div class="grid grid-cols-2 gap-3">
-            <div class="rounded-lg border border-slate-200 bg-white p-4 shadow-calm dark:border-slate-800 dark:bg-slate-900">
+            <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-calm dark:border-slate-800 dark:bg-slate-900">
               <p class="text-sm font-semibold text-slate-500 dark:text-slate-400">Average</p>
               <p class="mt-2 text-2xl font-extrabold">{{ formatVolume(Math.round(weekly.totals.effective_volume_ml / Math.max(weekly.days.length, 1))) }}</p>
             </div>
-            <div class="rounded-lg border border-slate-200 bg-white p-4 shadow-calm dark:border-slate-800 dark:bg-slate-900">
+            <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-calm dark:border-slate-800 dark:bg-slate-900">
               <p class="text-sm font-semibold text-slate-500 dark:text-slate-400">Completion</p>
               <p class="mt-2 text-2xl font-extrabold">{{ weekly.totals.percent }}%</p>
             </div>
@@ -1596,8 +1897,113 @@ onBeforeUnmount(() => {
             </div>
           </div>
 
-          <div class="rounded-lg border border-slate-200 bg-white p-4 shadow-calm dark:border-slate-800 dark:bg-slate-900">
-            <h2 class="mb-4 flex items-center gap-2 text-lg font-extrabold"><Radio class="h-5 w-5 text-water" /> NFC</h2>
+          <details open class="group rounded-2xl border border-slate-200 bg-white p-4 shadow-calm dark:border-slate-800 dark:bg-slate-900">
+            <summary class="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
+              <div>
+                <h2 class="text-lg font-extrabold">Quick Actions</h2>
+                <p class="text-sm font-medium text-slate-500 dark:text-slate-400">Shortcuts for Today screen and NFC pairing.</p>
+              </div>
+              <div class="flex items-center gap-2">
+                <button class="tap rounded-lg border border-slate-300 px-3 py-2 text-sm font-bold dark:border-slate-700" type="button" :disabled="isSaving" @click.prevent="resetQuickActionForm">New action</button>
+                <ChevronRight class="h-5 w-5 text-slate-400 transition group-open:rotate-90" />
+              </div>
+            </summary>
+            <div class="mt-4">
+            <form class="space-y-3" @submit.prevent="saveQuickAction">
+              <label class="block">
+                <span class="mb-1 block text-sm font-semibold text-slate-600 dark:text-slate-300">Name</span>
+                <input
+                  v-model="quickActionForm.label"
+                  :aria-invalid="quickActionErrors.label ? 'true' : 'false'"
+                  :disabled="isSaving"
+                  class="tap w-full rounded-lg border bg-white px-3 dark:bg-slate-950"
+                  :class="quickActionErrors.label ? 'border-rose-400 dark:border-rose-700' : 'border-slate-300 dark:border-slate-700'"
+                  type="text"
+                >
+                <p v-if="quickActionErrors.label" class="mt-1 text-sm font-medium text-rose-700 dark:text-rose-300">{{ quickActionErrors.label }}</p>
+              </label>
+              <div class="grid grid-cols-2 gap-3">
+                <label class="block">
+                  <span class="mb-1 block text-sm font-semibold text-slate-600 dark:text-slate-300">Volume</span>
+                  <input
+                    v-model="quickActionForm.volume_ml"
+                    :aria-invalid="quickActionErrors.volume_ml ? 'true' : 'false'"
+                    :disabled="isSaving"
+                    class="tap w-full rounded-lg border bg-white px-3 dark:bg-slate-950"
+                    :class="quickActionErrors.volume_ml ? 'border-rose-400 dark:border-rose-700' : 'border-slate-300 dark:border-slate-700'"
+                    type="number"
+                    min="1"
+                    step="25"
+                    placeholder="Leave blank for custom"
+                  >
+                  <p v-if="quickActionErrors.volume_ml" class="mt-1 text-sm font-medium text-rose-700 dark:text-rose-300">{{ quickActionErrors.volume_ml }}</p>
+                </label>
+                <label class="block">
+                  <span class="mb-1 block text-sm font-semibold text-slate-600 dark:text-slate-300">Drink type</span>
+                  <select
+                    v-model.number="quickActionForm.drink_type_id"
+                    :aria-invalid="quickActionErrors.drink_type_id ? 'true' : 'false'"
+                    :disabled="isSaving || drinkTypesMissing"
+                    class="tap w-full rounded-lg border bg-white px-3 dark:bg-slate-950"
+                    :class="quickActionErrors.drink_type_id ? 'border-rose-400 dark:border-rose-700' : 'border-slate-300 dark:border-slate-700'"
+                  >
+                    <option v-for="drink in drinkTypes" :key="drink.id" :value="drink.id">{{ drink.name }}</option>
+                  </select>
+                  <p v-if="quickActionErrors.drink_type_id" class="mt-1 text-sm font-medium text-rose-700 dark:text-rose-300">{{ quickActionErrors.drink_type_id }}</p>
+                </label>
+              </div>
+              <label class="block">
+                <span class="mb-1 block text-sm font-semibold text-slate-600 dark:text-slate-300">Container</span>
+                <select v-model.number="quickActionForm.container_id" class="tap w-full rounded-lg border border-slate-300 bg-white px-3 dark:border-slate-700 dark:bg-slate-950" :disabled="isSaving">
+                  <option :value="null">No container</option>
+                  <option v-for="container in enabledContainers" :key="container.id" :value="container.id">{{ container.name }} · {{ container.capacity_ml }} ml</option>
+                </select>
+              </label>
+              <label class="flex items-center gap-3 rounded-lg bg-slate-50 px-3 py-3 text-sm font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                <input v-model="quickActionForm.is_enabled" :disabled="isSaving" class="h-4 w-4" type="checkbox">
+                Enabled
+              </label>
+              <p v-if="drinkTypesMissing" class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100">
+                No drink types found. Add Water, Tea, Coffee, or Sports drink first.
+              </p>
+              <div class="grid grid-cols-2 gap-3">
+                <button class="tap flex items-center justify-center gap-2 rounded-lg bg-water px-4 py-3 font-bold text-white disabled:cursor-not-allowed disabled:opacity-50" type="submit" :disabled="isSaving || drinkTypesMissing">
+                  <Save class="h-5 w-5" />
+                  {{ isPending(quickActionForm.id ? 'update-quick-action' : 'create-quick-action') ? 'Saving…' : (quickActionForm.id ? 'Save action' : 'Create action') }}
+                </button>
+                <button class="tap rounded-lg border border-slate-300 px-4 py-3 font-bold dark:border-slate-700" type="button" :disabled="isSaving" @click="resetQuickActionForm">Cancel</button>
+              </div>
+            </form>
+            <div class="mt-4 space-y-2">
+              <div v-if="quickActionsSorted.length === 0" class="rounded-lg bg-slate-50 px-3 py-4 text-sm font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+                No quick actions yet.
+              </div>
+              <div v-for="action in quickActionsSorted" :key="action.id" class="rounded-xl bg-slate-50 px-3 py-3 dark:bg-slate-800">
+                <div class="flex items-start justify-between gap-3">
+                  <div class="min-w-0">
+                    <p class="font-bold">{{ action.label }}</p>
+                    <p class="truncate text-sm text-slate-500 dark:text-slate-400">{{ quickActionSubtitle(action) }}</p>
+                    <p class="mt-1 text-xs font-semibold" :class="action.is_enabled ? 'text-water' : 'text-slate-500 dark:text-slate-400'">{{ action.is_enabled ? 'Enabled' : 'Disabled' }}</p>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <button class="tap rounded-lg border border-slate-300 px-3 py-2 text-sm font-bold dark:border-slate-700" type="button" :disabled="isSaving" @click="editQuickAction(action)">Edit</button>
+                    <button class="tap flex items-center gap-2 rounded-lg border border-rose-300 px-3 py-2 text-sm font-bold text-rose-700 dark:border-rose-800 dark:text-rose-300" type="button" :disabled="isSaving" @click="deleteQuickAction(action)">
+                      <Trash2 class="h-4 w-4" />
+                      Delete
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+            </div>
+          </details>
+
+          <details open class="group rounded-2xl border border-slate-200 bg-white p-4 shadow-calm dark:border-slate-800 dark:bg-slate-900">
+            <summary class="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
+              <h2 class="flex items-center gap-2 text-lg font-extrabold"><Radio class="h-5 w-5 text-water" /> NFC</h2>
+              <ChevronRight class="h-5 w-5 text-slate-400 transition group-open:rotate-90" />
+            </summary>
+            <div class="mt-4">
             <form class="space-y-3" @submit.prevent="createNfcTag">
               <input v-model="nfcForm.label" class="tap w-full rounded-lg border border-slate-300 bg-white px-3 dark:border-slate-700 dark:bg-slate-950" :disabled="isSaving" type="text" aria-label="NFC label">
               <div class="grid grid-cols-2 gap-3">
@@ -1623,8 +2029,11 @@ onBeforeUnmount(() => {
               <p v-if="nfcErrors.action_type" class="text-sm font-medium text-rose-700 dark:text-rose-300">{{ nfcErrors.action_type }}</p>
               <select v-model.number="nfcForm.quick_action_id" class="tap w-full rounded-lg border border-slate-300 bg-white px-3 dark:border-slate-700 dark:bg-slate-950" :disabled="isSaving" aria-label="Quick action">
                 <option :value="null">Direct volume</option>
-                <option v-for="action in volumeQuickActions" :key="action.id" :value="action.id">{{ action.label }} · {{ action.volume_ml }} ml</option>
+                <option v-for="action in volumeQuickActions" :key="action.id" :value="action.id">{{ action.label }} · {{ quickActionSubtitle(action) }}</option>
               </select>
+              <p v-if="nfcForm.quick_action_id" class="rounded-lg bg-slate-50 px-3 py-3 text-sm font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+                This tag will reuse selected quick action drink type and container.
+              </p>
               <input
                 v-if="!nfcForm.quick_action_id"
                 v-model.number="nfcForm.volume_ml"
@@ -1636,6 +2045,13 @@ onBeforeUnmount(() => {
                 min="1"
                 aria-label="NFC volume"
               >
+              <select v-if="!nfcForm.quick_action_id" v-model.number="nfcForm.drink_type_id" class="tap w-full rounded-lg border border-slate-300 bg-white px-3 dark:border-slate-700 dark:bg-slate-950" :disabled="isSaving || drinkTypesMissing" aria-label="NFC drink type">
+                <option v-for="drink in drinkTypes" :key="drink.id" :value="drink.id">{{ drink.name }}</option>
+              </select>
+              <select v-if="!nfcForm.quick_action_id" v-model.number="nfcForm.container_id" class="tap w-full rounded-lg border border-slate-300 bg-white px-3 dark:border-slate-700 dark:bg-slate-950" :disabled="isSaving" aria-label="NFC container">
+                <option :value="null">No container</option>
+                <option v-for="container in enabledContainers" :key="container.id" :value="container.id">{{ container.name }} · {{ container.capacity_ml }} ml</option>
+              </select>
               <p v-if="nfcErrors.volume_ml" class="text-sm font-medium text-rose-700 dark:text-rose-300">{{ nfcErrors.volume_ml }}</p>
               <input
                 v-if="nfcForm.mode === 'custom_url_redirect' || nfcForm.action_type === 'custom_url'"
@@ -1655,39 +2071,53 @@ onBeforeUnmount(() => {
               <div v-if="createdNfcUrl" class="rounded-lg bg-slate-50 p-3 text-sm font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200" role="status">{{ createdNfcUrl }}</div>
               <div class="space-y-2">
                 <div v-for="tag in nfcTags" :key="tag.id" class="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-3 dark:bg-slate-800">
-                  <div>
+                  <div class="min-w-0">
                     <p class="font-bold">{{ tag.label }}</p>
-                    <p class="text-sm text-slate-500 dark:text-slate-400">{{ tag.mode }} · {{ tag.action_type }}</p>
+                    <p class="truncate text-sm text-slate-500 dark:text-slate-400">{{ nfcTagMeta(tag) }}</p>
+                    <p class="mt-1 text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">{{ tag.mode }} · {{ tag.action_type }}</p>
                   </div>
                   <span class="text-sm font-bold" :class="tag.is_enabled ? 'text-mint' : 'text-slate-500'">{{ tag.is_enabled ? 'On' : 'Off' }}</span>
                 </div>
               </div>
             </form>
-          </div>
+            </div>
+          </details>
 
-          <div class="rounded-lg border border-slate-200 bg-white p-4 shadow-calm dark:border-slate-800 dark:bg-slate-900">
-            <h2 class="mb-3 text-lg font-extrabold">Containers</h2>
-            <div class="space-y-2">
+          <details open class="group rounded-2xl border border-slate-200 bg-white p-4 shadow-calm dark:border-slate-800 dark:bg-slate-900">
+            <summary class="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
+              <h2 class="text-lg font-extrabold">Containers</h2>
+              <ChevronRight class="h-5 w-5 text-slate-400 transition group-open:rotate-90" />
+            </summary>
+            <div class="mt-3 space-y-2">
               <div v-for="container in containers" :key="container.id" class="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-3 dark:bg-slate-800">
                 <span class="font-bold">{{ container.name }}</span>
                 <span class="text-sm font-semibold" :class="container.is_enabled ? 'text-water' : 'text-slate-500'">{{ container.capacity_ml ? `${container.capacity_ml} ml` : 'No capacity' }}</span>
               </div>
             </div>
-          </div>
+          </details>
 
-          <div class="rounded-lg border border-slate-200 bg-white p-4 shadow-calm dark:border-slate-800 dark:bg-slate-900">
-            <h2 class="mb-3 text-lg font-extrabold">Drink types</h2>
-            <div class="space-y-2">
+          <details open class="group rounded-2xl border border-slate-200 bg-white p-4 shadow-calm dark:border-slate-800 dark:bg-slate-900">
+            <summary class="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
+              <h2 class="text-lg font-extrabold">Drink types</h2>
+              <ChevronRight class="h-5 w-5 text-slate-400 transition group-open:rotate-90" />
+            </summary>
+            <div class="mt-3 space-y-2">
+              <div v-if="drinkTypesMissing" class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100">
+                No drink types found. Recommended defaults: Water 1.0, Tea 0.9, Coffee 0.8, Sports drink 1.0.
+              </div>
               <div v-for="drink in drinkTypes" :key="drink.id" class="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-3 dark:bg-slate-800">
-                <span class="font-bold">{{ drink.name }}</span>
-                <span class="text-sm font-semibold text-slate-500 dark:text-slate-400">×{{ drink.hydration_factor }}</span>
+                <div>
+                  <span class="font-bold">{{ drink.name }}</span>
+                  <p class="text-xs font-semibold text-slate-400 dark:text-slate-500">{{ drink.is_default ? 'Default drink' : 'Available for custom intake and quick actions' }}</p>
+                </div>
+                <span class="text-sm font-semibold text-slate-500 dark:text-slate-400">{{ hydrationFactorLabel(drink.hydration_factor) }}</span>
               </div>
             </div>
-          </div>
+          </details>
         </section>
       </main>
 
-      <nav class="sticky bottom-0 z-10 border-t border-slate-200 bg-white/95 px-3 pb-[calc(env(safe-area-inset-bottom)+10px)] pt-2 backdrop-blur dark:border-slate-800 dark:bg-slate-950/95">
+      <nav class="shrink-0 border-t border-slate-200 bg-white/95 px-3 pb-[calc(env(safe-area-inset-bottom)+10px)] pt-2 backdrop-blur dark:border-slate-800 dark:bg-slate-950/95">
         <div class="grid grid-cols-4 gap-1">
           <button
             v-for="tab in tabs"
@@ -1705,8 +2135,9 @@ onBeforeUnmount(() => {
     </div>
 
     <div v-if="customOpen" class="fixed inset-0 z-20 grid place-items-end bg-slate-950/50 p-3 sm:place-items-center">
-      <div class="w-full max-w-[480px] rounded-lg bg-white p-4 shadow-calm dark:bg-slate-900">
-        <h2 class="mb-4 text-lg font-extrabold">Custom</h2>
+      <div class="w-full max-w-[520px] rounded-2xl bg-white p-4 shadow-calm dark:bg-slate-900">
+        <h2 class="mb-1 text-lg font-extrabold">Custom intake</h2>
+        <p class="mb-4 text-sm font-medium text-slate-500 dark:text-slate-400">Pick drink type and optional container before logging.</p>
         <form class="space-y-3" @submit.prevent="logCustom">
           <input
             v-model.number="customVolume"
@@ -1720,9 +2151,14 @@ onBeforeUnmount(() => {
             aria-label="Custom volume"
           >
           <p v-if="customErrors.volume_ml" class="text-sm font-medium text-rose-700 dark:text-rose-300">{{ customErrors.volume_ml }}</p>
+          <div v-if="drinkTypesMissing" class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100">
+            No drink types found. Add Water, Tea, Coffee, or Sports drink in Settings first.
+          </div>
           <select v-model.number="customDrinkTypeId" class="tap w-full rounded-lg border border-slate-300 bg-white px-3 dark:border-slate-700 dark:bg-slate-950" :disabled="isSaving" aria-label="Drink type">
             <option v-for="drink in drinkTypes" :key="drink.id" :value="drink.id">{{ drink.name }}</option>
           </select>
+          <p v-if="customErrors.drink_type_id" class="text-sm font-medium text-rose-700 dark:text-rose-300">{{ customErrors.drink_type_id }}</p>
+          <p v-else-if="customDrinkTypeId" class="text-sm font-medium text-slate-500 dark:text-slate-400">{{ hydrationFactorLabel(findDrinkType(customDrinkTypeId)?.hydration_factor ?? 1) }}</p>
           <select v-model.number="customContainerId" class="tap w-full rounded-lg border border-slate-300 bg-white px-3 dark:border-slate-700 dark:bg-slate-950" :disabled="isSaving" aria-label="Container">
             <option :value="null">No container</option>
             <option v-for="container in enabledContainers" :key="container.id" :value="container.id">{{ container.name }} · {{ container.capacity_ml }} ml</option>
