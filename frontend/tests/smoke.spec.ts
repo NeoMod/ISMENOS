@@ -1,4 +1,4 @@
-import { expect, test, type Page, type Route } from '@playwright/test';
+import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 
 type MockEnvelope = {
   status?: number;
@@ -332,6 +332,21 @@ async function mockPushEnvironment(page: Page, options: PushEnvironmentOptions =
   }, options);
 }
 
+function settingsSection(page: Page, name: string): Locator {
+  return page.locator('details').filter({ has: page.getByRole('heading', { name }) }).first();
+}
+
+async function openSettingsSection(page: Page, name: string): Promise<Locator> {
+  const section = settingsSection(page, name);
+  const isOpen = await section.evaluate((element) => element.hasAttribute('open'));
+
+  if (!isOpen) {
+    await section.locator('summary').click();
+  }
+
+  return section;
+}
+
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     const installMeta = () => {
@@ -401,20 +416,34 @@ test('mobile stats keeps bottom nav visible', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Weekly' })).toBeVisible();
 });
 
-test('nfc page visible from settings', async ({ page }) => {
+test('settings sections collapse by default except profile', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Settings' }).click();
 
+  await expect(settingsSection(page, 'Profile')).toHaveAttribute('open', '');
+  await expect(settingsSection(page, 'Push devices')).not.toHaveAttribute('open', '');
+  await expect(settingsSection(page, 'Notifications')).not.toHaveAttribute('open', '');
+  await expect(settingsSection(page, 'Quick Actions')).not.toHaveAttribute('open', '');
+  await expect(settingsSection(page, 'NFC')).not.toHaveAttribute('open', '');
+  await expect(settingsSection(page, 'Containers')).not.toHaveAttribute('open', '');
+  await expect(settingsSection(page, 'Drink types')).not.toHaveAttribute('open', '');
+});
+
+test('nfc page visible from settings', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Settings' }).click();
+  const pushDevices = await openSettingsSection(page, 'Push devices');
+  const nfc = await openSettingsSection(page, 'NFC');
+
   await expect(page.getByRole('heading', { name: 'Notifications' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Subscribe this device' })).toBeVisible();
-  await expect(page.getByText('Permission')).toBeVisible();
-  await expect(page.getByText('This device')).toBeVisible();
-  await expect(page.getByText('Account subscriptions')).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Notification Management' })).toBeVisible();
+  await expect(pushDevices.getByRole('button', { name: 'Subscribe this device' })).toBeVisible();
+  await expect(pushDevices.getByText('Permission')).toBeVisible();
+  await expect(pushDevices.getByText('This device')).toBeVisible();
+  await expect(pushDevices.getByText('Account subscriptions')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Apprise Targets' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Daily Summary Rules' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'NFC' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Create NFC tag' })).toBeVisible();
+  await expect(nfc.getByRole('button', { name: 'Create NFC tag' })).toBeVisible();
 });
 
 test('service worker file is public and served', async ({ page }) => {
@@ -507,6 +536,7 @@ test('custom intake sends selected drink type', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: /Custom/i }).click();
   await page.getByLabel('Custom volume').fill('245');
+  await expect(page.getByText('1.00x hydration · 245 ml effective')).toBeVisible();
   await page.getByLabel('Drink type').selectOption('2');
   await expect(page.getByText('0.80x hydration · 196 ml effective')).toBeVisible();
   await page.getByRole('button', { name: 'Log' }).click();
@@ -533,7 +563,7 @@ test('quick action created in settings can be used on today screen', async ({ pa
     if (path === '/api/quick-actions' && method === 'POST') {
       quickActions = [
         ...quickActions,
-        { id: 5, label: 'Espresso', volume_ml: 60, drink_type_id: 2, container_id: null, icon: 'sip', color: '#92400e', is_enabled: 1, sort_order: 50 },
+        { id: 5, label: 'Espresso', volume_ml: 245, drink_type_id: 2, container_id: null, icon: 'sip', color: '#92400e', is_enabled: 1, sort_order: 50 },
       ];
 
       return apiOk({ item: quickActions[quickActions.length - 1] }, 201);
@@ -550,8 +580,8 @@ test('quick action created in settings can be used on today screen', async ({ pa
       event: {
         id: 105,
         event_time: '2026-04-26T12:00:00Z',
-        volume_ml: 60,
-        effective_volume_ml: 48,
+        volume_ml: 245,
+        effective_volume_ml: 196,
         drink_type_id: 2,
         hydration_factor: 0.8,
         source: 'quick_action',
@@ -561,7 +591,7 @@ test('quick action created in settings can be used on today screen', async ({ pa
 
   await page.goto('/');
   await page.getByRole('button', { name: 'Settings' }).click();
-  const quickActionsCard = page.locator('details').filter({ has: page.getByRole('heading', { name: 'Quick Actions' }) });
+  const quickActionsCard = await openSettingsSection(page, 'Quick Actions');
   await quickActionsCard.getByRole('heading', { name: 'Quick Actions' }).scrollIntoViewIfNeeded();
   await quickActionsCard.getByLabel('Name').fill('Espresso');
   await quickActionsCard.getByLabel('Volume').fill('245');
@@ -572,6 +602,11 @@ test('quick action created in settings can be used on today screen', async ({ pa
   await expect(page.getByText('Quick action created.')).toBeVisible();
   await quickActionsCard.getByRole('button', { name: 'Edit' }).last().click();
   await expect(quickActionsCard.getByRole('button', { name: 'Save' })).toBeVisible();
+  await expect(quickActionsCard.getByLabel('Name')).toBeFocused();
+  await quickActionsCard.getByLabel('Volume').fill('');
+  await expect(page.getByRole('button', { name: 'Today' })).toBeVisible();
+  await quickActionsCard.getByLabel('Volume').fill('245');
+  await expect(quickActionsCard.getByText('0.80x hydration · 196 ml effective')).toBeVisible();
 
   await page.getByRole('button', { name: 'Today' }).click();
   await page.getByRole('button', { name: /Espresso/i }).click();
@@ -584,6 +619,8 @@ test('container management supports create edit delete flow', async ({ page }) =
   let containers = [
     { id: 1, name: 'Glass', capacity_ml: 250, is_enabled: 1, sort_order: 10 },
   ];
+  let createdPayload: Record<string, unknown> | null = null;
+  let updatedPayload: Record<string, unknown> | null = null;
 
   await mockApi(page, (method, path) => {
     if (path === '/api/containers' && method === 'GET') {
@@ -591,11 +628,13 @@ test('container management supports create edit delete flow', async ({ page }) =
     }
 
     if (path === '/api/containers' && method === 'POST') {
+      createdPayload = { name: 'Mug', capacity_ml: 355, is_enabled: true };
       containers = [...containers, { id: 2, name: 'Mug', capacity_ml: 355, is_enabled: 1, sort_order: 20 }];
       return apiOk({ item: containers[containers.length - 1] }, 201);
     }
 
     if (path === '/api/containers/2' && method === 'PATCH') {
+      updatedPayload = { name: 'Big Mug', capacity_ml: 400, is_enabled: true };
       containers = containers.map((item) => (item.id === 2 ? { ...item, name: 'Big Mug', capacity_ml: 400 } : item));
       return apiOk({ item: containers.find((item) => item.id === 2) });
     }
@@ -610,21 +649,24 @@ test('container management supports create edit delete flow', async ({ page }) =
 
   await page.goto('/');
   await page.getByRole('button', { name: 'Settings' }).click();
-  const containersCard = page.locator('details').filter({ has: page.getByRole('heading', { name: 'Containers' }) });
+  const containersCard = await openSettingsSection(page, 'Containers');
 
   await containersCard.getByLabel('Name').fill('Mug');
   await containersCard.getByLabel('Container capacity').fill('355');
   await containersCard.getByRole('button', { name: 'Create' }).click();
   await expect(page.getByText('Container created.')).toBeVisible();
   await expect(containersCard.getByText('Mug')).toBeVisible();
+  expect(createdPayload).toEqual({ name: 'Mug', capacity_ml: 355, is_enabled: true });
 
   await containersCard.getByRole('button', { name: 'Edit' }).last().click();
   await expect(containersCard.getByRole('button', { name: 'Save' })).toBeVisible();
+  await expect(containersCard.getByLabel('Name')).toBeFocused();
   await containersCard.getByLabel('Name').fill('Big Mug');
   await containersCard.getByLabel('Container capacity').fill('400');
   await containersCard.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText('Container saved.')).toBeVisible();
   await expect(containersCard.getByText('Big Mug')).toBeVisible();
+  expect(updatedPayload).toEqual({ name: 'Big Mug', capacity_ml: 400, is_enabled: true });
 
   await containersCard.getByRole('button', { name: 'Delete' }).last().click();
   await expect(page.getByText('Container deleted.')).toBeVisible();
@@ -633,16 +675,75 @@ test('container management supports create edit delete flow', async ({ page }) =
 test('nfc direct volume hides container and quick action mode inherits fields', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Settings' }).click();
-  const nfcCard = page.locator('details').filter({ has: page.getByRole('heading', { name: 'NFC' }) });
+  const nfcCard = await openSettingsSection(page, 'NFC');
 
+  await expect(nfcCard.getByRole('button', { name: 'Direct' })).toBeVisible();
+  await expect(nfcCard.getByRole('button', { name: 'Container' })).toBeVisible();
+  await expect(nfcCard.getByRole('button', { name: 'Quick' })).toBeVisible();
+  await expect(nfcCard.getByText('Log a fixed amount.')).toBeVisible();
   await expect(nfcCard.getByLabel('NFC container')).toHaveCount(0);
   await nfcCard.getByRole('button', { name: 'Container' }).click();
   await expect(nfcCard.getByLabel('NFC container')).toBeVisible();
-  await nfcCard.getByRole('button', { name: 'Direct ml' }).click();
+  await expect(nfcCard.getByText('Log one saved container.')).toBeVisible();
+  await expect(nfcCard.getByLabel('NFC container').locator('option')).toHaveCount(1);
+  await expect(nfcCard.getByLabel('NFC container').locator('option', { hasText: 'No container' })).toHaveCount(0);
+  await nfcCard.getByRole('button', { name: 'Direct' }).click();
   await expect(nfcCard.getByLabel('NFC container')).toHaveCount(0);
-  await nfcCard.getByRole('button', { name: 'Quick action' }).click();
-  await expect(nfcCard.getByText('This tag inherits drink type and container from selected quick action.')).toBeVisible();
+  await nfcCard.getByRole('button', { name: 'Quick' }).click();
+  await expect(nfcCard.getByText('Use a saved quick action.')).toBeVisible();
   await expect(nfcCard.getByLabel('NFC drink type')).toHaveCount(0);
+});
+
+test('drink type management supports create edit delete flow', async ({ page }) => {
+  let drinkTypes = [
+    { id: 1, name: 'Water', hydration_factor: 1, color: '#1479f2', is_default: 1 },
+    { id: 2, name: 'Coffee', hydration_factor: 0.8, color: '#92400e', is_default: 0 },
+  ];
+
+  await mockApi(page, (method, path) => {
+    if (path === '/api/drink-types' && method === 'GET') {
+      return apiOk({ items: drinkTypes });
+    }
+
+    if (path === '/api/drink-types' && method === 'POST') {
+      drinkTypes = [...drinkTypes, { id: 3, name: 'Juice', hydration_factor: 0.75, color: '#1479f2', is_default: 0 }];
+      return apiOk({ item: drinkTypes[drinkTypes.length - 1] }, 201);
+    }
+
+    if (path === '/api/drink-types/3' && method === 'PATCH') {
+      drinkTypes = drinkTypes.map((item) => (item.id === 3 ? { ...item, name: 'Fresh Juice', hydration_factor: 0.85 } : item));
+      return apiOk({ item: drinkTypes.find((item) => item.id === 3) });
+    }
+
+    if (path === '/api/drink-types/3' && method === 'DELETE') {
+      drinkTypes = drinkTypes.filter((item) => item.id !== 3);
+      return apiOk({ deleted: true });
+    }
+
+    return defaultApiResponse(method, path);
+  });
+
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Settings' }).click();
+  const drinkTypesCard = await openSettingsSection(page, 'Drink types');
+
+  await drinkTypesCard.getByLabel('Name').fill('Juice');
+  await drinkTypesCard.getByLabel('Hydration factor').fill('0.75');
+  await drinkTypesCard.getByRole('button', { name: 'Create' }).click();
+  await expect(page.getByText('Drink type created.')).toBeVisible();
+  await expect(drinkTypesCard.getByText('Juice')).toBeVisible();
+
+  await drinkTypesCard.getByRole('button', { name: 'Edit' }).last().click();
+  await expect(drinkTypesCard.getByRole('button', { name: 'Save' })).toBeVisible();
+  await expect(drinkTypesCard.getByLabel('Name')).toBeFocused();
+  await drinkTypesCard.getByLabel('Name').fill('Fresh Juice');
+  await drinkTypesCard.getByLabel('Hydration factor').fill('0.85');
+  await drinkTypesCard.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Drink type saved.')).toBeVisible();
+  await expect(drinkTypesCard.getByText('Fresh Juice')).toBeVisible();
+
+  await drinkTypesCard.getByRole('button', { name: 'Delete' }).last().click();
+  await expect(page.getByText('Drink type deleted.')).toBeVisible();
 });
 
 test('history range includes today', async ({ page }) => {
