@@ -148,7 +148,9 @@ const nfcDetails = ref<HTMLDetailsElement | null>(null);
 const containersDetails = ref<HTMLDetailsElement | null>(null);
 const drinkTypesDetails = ref<HTMLDetailsElement | null>(null);
 const quickActionNameInput = ref<HTMLInputElement | null>(null);
+const quickActionVolumeInput = ref<HTMLInputElement | null>(null);
 const containerNameInput = ref<HTMLInputElement | null>(null);
+const containerCapacityInput = ref<HTMLInputElement | null>(null);
 const drinkTypeNameInput = ref<HTMLInputElement | null>(null);
 
 const isDark = computed(() => profile.value.theme === 'dark' || (profile.value.theme === 'system' && systemDark.value));
@@ -177,14 +179,14 @@ const customHydrationFactor = computed(() => hydrationFactorValue(selectedCustom
 const customEffectiveVolume = computed(() => Math.round(Math.max(Number(customVolume.value) || 0, 0) * customHydrationFactor.value));
 const quickActionFormDrinkType = computed(() => findDrinkType(quickActionForm.value.drink_type_id));
 const quickActionFormHydrationFactor = computed(() => hydrationFactorValue(quickActionFormDrinkType.value?.hydration_factor ?? 1));
-const quickActionVolumeText = computed(() => String(quickActionForm.value.volume_ml ?? ''));
+const quickActionVolumeText = computed(() => textValue(quickActionForm.value.volume_ml));
 const quickActionFormVolume = computed(() => {
-  const parsed = Number(quickActionVolumeText.value.trim());
-  return Number.isFinite(parsed) ? parsed : 0;
+  const parsed = parseOptionalMl(quickActionForm.value.volume_ml);
+  return parsed !== null && parsed > 0 ? parsed : null;
 });
-const quickActionFormEffectiveVolume = computed(() => Math.round(Math.max(quickActionFormVolume.value, 0) * quickActionFormHydrationFactor.value));
+const quickActionFormEffectiveVolume = computed(() => Math.round(Math.max(quickActionFormVolume.value ?? 0, 0) * quickActionFormHydrationFactor.value));
 const customHydrationPreview = computed(() => `${hydrationFactorLabel(customHydrationFactor.value)} · ${effectiveVolumeLabel(Number(customVolume.value) || 0, customHydrationFactor.value)}`);
-const quickActionHydrationPreview = computed(() => `${hydrationFactorLabel(quickActionFormHydrationFactor.value)} · ${effectiveVolumeLabel(quickActionFormVolume.value, quickActionFormHydrationFactor.value)}`);
+const quickActionHydrationPreview = computed(() => `${hydrationFactorLabel(quickActionFormHydrationFactor.value)} · ${effectiveVolumeLabel(quickActionFormVolume.value ?? 0, quickActionFormHydrationFactor.value)}`);
 const drinkTypeFormFactor = computed(() => {
   const parsed = Number(String(drinkTypeForm.value.hydration_factor ?? '').trim());
   return Number.isFinite(parsed) ? parsed : 1;
@@ -260,6 +262,38 @@ function setFieldError(target: { value: FieldErrors }, field: string, message: s
     ...target.value,
     [field]: message,
   };
+}
+
+function clearFieldError(target: { value: FieldErrors }, field: string) {
+  if (!(field in target.value)) {
+    return;
+  }
+
+  const next = { ...target.value };
+  delete next[field];
+  target.value = next;
+}
+
+function textValue(value: unknown): string {
+  if (typeof value === 'string') {
+    return value;
+  }
+
+  if (value === null || value === undefined) {
+    return '';
+  }
+
+  return String(value);
+}
+
+function parseOptionalMl(value: unknown): number | null {
+  const text = textValue(value).trim();
+  if (text === '') {
+    return null;
+  }
+
+  const parsed = Number(text);
+  return Number.isFinite(parsed) ? parsed : null;
 }
 
 function showToast(tone: ToastTone, message: string, duration = 4000) {
@@ -366,11 +400,9 @@ function validateQuickActionForm(): boolean {
   }
 
   const volumeText = quickActionVolumeText.value.trim();
-  if (volumeText !== '') {
-    const volume = Number(volumeText);
-    if (!Number.isFinite(volume) || volume < 1 || volume > 10000) {
-      setFieldError(quickActionErrors, 'volume_ml', 'Volume must be blank or between 1 and 10000 ml.');
-    }
+  const volume = parseOptionalMl(quickActionForm.value.volume_ml);
+  if (volumeText !== '' && (volume === null || volume < 1 || volume > 10000)) {
+    setFieldError(quickActionErrors, 'volume_ml', 'Volume must be blank or between 1 and 10000 ml.');
   }
 
   if (!quickActionForm.value.drink_type_id) {
@@ -387,12 +419,10 @@ function validateContainerForm(): boolean {
     setFieldError(containerErrors, 'name', 'Container name is required.');
   }
 
-  const capacityText = containerForm.value.capacity_ml.trim();
-  if (capacityText !== '') {
-    const capacity = Number(capacityText);
-    if (!Number.isFinite(capacity) || capacity < 1 || capacity > 10000) {
-      setFieldError(containerErrors, 'capacity_ml', 'Capacity must be blank or between 1 and 10000 ml.');
-    }
+  const capacityText = textValue(containerForm.value.capacity_ml).trim();
+  const capacity = parseOptionalMl(containerForm.value.capacity_ml);
+  if (capacityText !== '' && (capacity === null || capacity < 1 || capacity > 10000)) {
+    setFieldError(containerErrors, 'capacity_ml', 'Capacity must be blank or between 1 and 10000 ml.');
   }
 
   if (containerForm.value.is_enabled && capacityText === '') {
@@ -400,6 +430,44 @@ function validateContainerForm(): boolean {
   }
 
   return Object.keys(containerErrors.value).length === 0;
+}
+
+function validateQuickActionVolumeField() {
+  const volumeText = quickActionVolumeText.value.trim();
+  const volume = parseOptionalMl(quickActionForm.value.volume_ml);
+
+  if (volumeText === '') {
+    clearFieldError(quickActionErrors, 'volume_ml');
+    return;
+  }
+
+  if (volume === null || volume < 1 || volume > 10000) {
+    setFieldError(quickActionErrors, 'volume_ml', 'Volume must be blank or between 1 and 10000 ml.');
+    return;
+  }
+
+  clearFieldError(quickActionErrors, 'volume_ml');
+}
+
+function validateContainerCapacityField() {
+  const capacityText = textValue(containerForm.value.capacity_ml).trim();
+  const capacity = parseOptionalMl(containerForm.value.capacity_ml);
+
+  if (capacityText === '') {
+    if (containerForm.value.is_enabled) {
+      setFieldError(containerErrors, 'capacity_ml', 'Capacity is required before enabling a container.');
+    } else {
+      clearFieldError(containerErrors, 'capacity_ml');
+    }
+    return;
+  }
+
+  if (capacity === null || capacity < 1 || capacity > 10000) {
+    setFieldError(containerErrors, 'capacity_ml', 'Capacity must be blank or between 1 and 10000 ml.');
+    return;
+  }
+
+  clearFieldError(containerErrors, 'capacity_ml');
 }
 
 function validateDrinkTypeForm(): boolean {
@@ -716,7 +784,7 @@ function editQuickAction(action: QuickAction) {
     is_enabled: Boolean(action.is_enabled),
   };
   clearFieldErrors(quickActionErrors);
-  openSettingsPanel(quickActionsDetails, quickActionNameInput);
+  openSettingsPanel(quickActionsDetails, quickActionVolumeInput);
 }
 
 function editContainer(container: Container) {
@@ -727,7 +795,7 @@ function editContainer(container: Container) {
     is_enabled: Boolean(container.is_enabled),
   };
   clearFieldErrors(containerErrors);
-  openSettingsPanel(containersDetails, containerNameInput);
+  openSettingsPanel(containersDetails, containerCapacityInput);
 }
 
 function editDrinkType(drink: DrinkType) {
@@ -849,8 +917,12 @@ function suggestQuickActionColor(drinkTypeId: number | null) {
 function openSettingsPanel(panel: { value: HTMLDetailsElement | null }, focusTarget?: { value: HTMLElement | null }) {
   nextTick(() => {
     panel.value?.setAttribute('open', 'open');
-    panel.value?.scrollIntoView({ block: 'start', behavior: 'smooth' });
-    focusTarget?.value?.focus();
+
+    window.requestAnimationFrame(() => {
+      const target = focusTarget?.value ?? panel.value;
+      target?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      focusTarget?.value?.focus({ preventScroll: true });
+    });
   });
 }
 
@@ -1428,7 +1500,7 @@ async function saveQuickAction() {
 
   const editingId = quickActionForm.value.id;
   const volumeText = quickActionVolumeText.value.trim();
-  const volumeMl = volumeText === '' ? null : Number(volumeText);
+  const volumeMl = volumeText === '' ? null : parseOptionalMl(quickActionForm.value.volume_ml);
 
   const success = await runMutation(editingId ? 'update-quick-action' : 'create-quick-action', async () => {
     const payload = {
@@ -1468,10 +1540,10 @@ async function saveContainer() {
   }
 
   const editingId = containerForm.value.id;
-  const capacityText = containerForm.value.capacity_ml.trim();
+  const capacityText = textValue(containerForm.value.capacity_ml).trim();
   const payload = {
     name: containerForm.value.name.trim(),
-    capacity_ml: capacityText === '' ? null : Number(capacityText),
+    capacity_ml: capacityText === '' ? null : parseOptionalMl(containerForm.value.capacity_ml),
     is_enabled: containerForm.value.is_enabled,
     sort_order: editingId ? undefined : ((containers.value.length + 1) * 10),
   };
@@ -2273,15 +2345,17 @@ onBeforeUnmount(() => {
                 <label class="block">
                   <span class="mb-1 block text-sm font-semibold text-slate-600 dark:text-slate-300">Volume</span>
                   <input
+                    ref="quickActionVolumeInput"
                     v-model="quickActionForm.volume_ml"
                     :aria-invalid="quickActionErrors.volume_ml ? 'true' : 'false'"
                     :disabled="isSaving"
                     class="tap w-full rounded-lg border bg-white px-3 dark:bg-slate-950"
                     :class="quickActionErrors.volume_ml ? 'border-rose-400 dark:border-rose-700' : 'border-slate-300 dark:border-slate-700'"
-                    type="number"
-                    min="1"
-                    max="10000"
+                    type="text"
+                    inputmode="numeric"
+                    pattern="[0-9]*"
                     placeholder="Leave blank for custom"
+                    @blur="validateQuickActionVolumeField"
                   >
                   <p v-if="quickActionErrors.volume_ml" class="mt-1 text-sm font-medium text-rose-700 dark:text-rose-300">{{ quickActionErrors.volume_ml }}</p>
                 </label>
@@ -2310,7 +2384,7 @@ onBeforeUnmount(() => {
                 <input v-model="quickActionForm.is_enabled" :disabled="isSaving" class="h-4 w-4" type="checkbox">
                 Enabled
               </label>
-              <p v-if="quickActionForm.drink_type_id && quickActionVolumeText.trim() !== ''" class="text-sm font-medium text-slate-500 dark:text-slate-400">
+              <p v-if="quickActionForm.drink_type_id && quickActionFormVolume !== null" class="text-sm font-medium text-slate-500 dark:text-slate-400">
                 {{ quickActionHydrationPreview }}
               </p>
               <p v-if="drinkTypesMissing" class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100">
@@ -2457,7 +2531,7 @@ onBeforeUnmount(() => {
                 </label>
                 <label class="block">
                   <span class="mb-1 block text-sm font-semibold text-slate-600 dark:text-slate-300">Capacity</span>
-                  <input v-model="containerForm.capacity_ml" :aria-invalid="containerErrors.capacity_ml ? 'true' : 'false'" :disabled="isSaving" class="tap w-full rounded-lg border bg-white px-3 dark:bg-slate-950" :class="containerErrors.capacity_ml ? 'border-rose-400 dark:border-rose-700' : 'border-slate-300 dark:border-slate-700'" type="number" min="1" max="10000" aria-label="Container capacity">
+                  <input ref="containerCapacityInput" v-model="containerForm.capacity_ml" :aria-invalid="containerErrors.capacity_ml ? 'true' : 'false'" :disabled="isSaving" class="tap w-full rounded-lg border bg-white px-3 dark:bg-slate-950" :class="containerErrors.capacity_ml ? 'border-rose-400 dark:border-rose-700' : 'border-slate-300 dark:border-slate-700'" type="text" inputmode="numeric" pattern="[0-9]*" aria-label="Container capacity" @blur="validateContainerCapacityField">
                   <p v-if="containerErrors.capacity_ml" class="mt-1 text-sm font-medium text-rose-700 dark:text-rose-300">{{ containerErrors.capacity_ml }}</p>
                 </label>
                 <label class="flex items-center gap-3 rounded-lg bg-slate-50 px-3 py-3 text-sm font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">

@@ -602,10 +602,14 @@ test('quick action created in settings can be used on today screen', async ({ pa
   await expect(page.getByText('Quick action created.')).toBeVisible();
   await quickActionsCard.getByRole('button', { name: 'Edit' }).last().click();
   await expect(quickActionsCard.getByRole('button', { name: 'Save' })).toBeVisible();
-  await expect(quickActionsCard.getByLabel('Name')).toBeFocused();
+  await expect(quickActionsCard.getByLabel('Volume')).toBeFocused();
+  await quickActionsCard.getByLabel('Volume').click();
   await quickActionsCard.getByLabel('Volume').fill('');
   await expect(page.getByRole('button', { name: 'Today' })).toBeVisible();
   await quickActionsCard.getByLabel('Volume').fill('245');
+  await quickActionsCard.getByLabel('Drink type').selectOption('3');
+  await expect(quickActionsCard.getByText('0.90x hydration · 221 ml effective')).toBeVisible();
+  await quickActionsCard.getByLabel('Drink type').selectOption('2');
   await expect(quickActionsCard.getByText('0.80x hydration · 196 ml effective')).toBeVisible();
 
   await page.getByRole('button', { name: 'Today' }).click();
@@ -660,7 +664,8 @@ test('container management supports create edit delete flow', async ({ page }) =
 
   await containersCard.getByRole('button', { name: 'Edit' }).last().click();
   await expect(containersCard.getByRole('button', { name: 'Save' })).toBeVisible();
-  await expect(containersCard.getByLabel('Name')).toBeFocused();
+  await expect(containersCard.getByLabel('Container capacity')).toBeFocused();
+  await containersCard.getByLabel('Container capacity').click();
   await containersCard.getByLabel('Name').fill('Big Mug');
   await containersCard.getByLabel('Container capacity').fill('400');
   await containersCard.getByRole('button', { name: 'Save' }).click();
