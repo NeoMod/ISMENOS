@@ -17,6 +17,14 @@ Errors use:
 - `GET /api/me`
 - `PATCH /api/me`
 - `GET /api/push/config`
+- `GET /api/notification-targets`
+- `POST /api/notification-targets`
+- `PATCH /api/notification-targets/{id}`
+- `DELETE /api/notification-targets/{id}`
+- `GET /api/notification-rules`
+- `POST /api/notification-rules`
+- `PATCH /api/notification-rules/{id}`
+- `DELETE /api/notification-rules/{id}`
 - `GET /api/push-subscriptions`
 - `POST /api/push-subscriptions`
 - `DELETE /api/push-subscriptions`
@@ -51,6 +59,37 @@ Create push subscription with browser Push API payload:
 ```
 
 `DELETE /api/push-subscriptions` deletes all push subscriptions for current authenticated user.
+
+Notification target payload:
+
+```json
+{
+  "label": "Phone",
+  "service_url": "mailto://alerts@example.test",
+  "enabled": true,
+  "type": "apprise"
+}
+```
+
+Notification rule payload:
+
+```json
+{
+  "type": "daily_summary",
+  "enabled": true,
+  "send_time": "21:00",
+  "timezone": "Europe/Rome",
+  "target_id": 1
+}
+```
+
+Rules:
+
+- `type` must be `daily_summary`
+- `send_time` must be `HH:MM` or `HH:MM:SS`
+- `timezone` must be valid IANA timezone or `null`
+- `target_id` may be `null` for push delivery, or enabled target id for Apprise delivery
+- `last_sent_at` is read-only
 
 List responses omit stored key material and return subscription metadata only.
 

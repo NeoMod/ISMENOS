@@ -24,6 +24,8 @@ $routes->group('api', ['filter' => 'authSession'], static function ($routes) {
     $routes->get('nfc-tags', 'Api\NfcTagsController::index');
     $routes->get('containers', 'Api\ContainersController::index');
     $routes->get('drink-types', 'Api\DrinkTypesController::index');
+    $routes->get('notification-targets', 'Api\NotificationTargetsController::index');
+    $routes->get('notification-rules', 'Api\NotificationRulesController::index');
     $routes->get('push-subscriptions', 'Api\PushSubscriptionsController::index');
     $routes->get('export.csv', 'Api\ExportController::csv');
     $routes->get('export.json', 'Api\ExportController::json');
@@ -56,5 +58,13 @@ $routes->group('api', ['filter' => 'authSession'], static function ($routes) {
         $routes->post('drink-types', 'Api\DrinkTypesController::create', $writeFilter);
         $routes->patch('drink-types/(:num)', 'Api\DrinkTypesController::update/$1', $writeFilter);
         $routes->delete('drink-types/(:num)', 'Api\DrinkTypesController::delete/$1', $writeFilter);
+
+        $routes->post('notification-targets', 'Api\NotificationTargetsController::create', $writeFilter);
+        $routes->patch('notification-targets/(:num)', 'Api\NotificationTargetsController::update/$1', $writeFilter);
+        $routes->delete('notification-targets/(:num)', 'Api\NotificationTargetsController::delete/$1', $writeFilter);
+
+        $routes->post('notification-rules', 'Api\NotificationRulesController::create', $writeFilter);
+        $routes->patch('notification-rules/(:num)', 'Api\NotificationRulesController::update/$1', $writeFilter);
+        $routes->delete('notification-rules/(:num)', 'Api\NotificationRulesController::delete/$1', $writeFilter);
     });
 });
