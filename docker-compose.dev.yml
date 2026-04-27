@@ -1,3 +1,5 @@
+# Dev override file.
+# Optional vars here use ${VAR:-default} and inherit required runtime vars from docker-compose.yml.
 services:
   app:
     build:

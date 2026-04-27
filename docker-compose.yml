@@ -1,28 +1,35 @@
+# Expansion rules:
+# - required deploy vars/secrets: ${VAR:?message}
+# - optional with safe default:   ${VAR:-default}
+# - optional passthrough empty:   ${VAR:-}
 services:
   app:
-    image: ${ISMENOS_IMAGE}
+    image: ${ISMENOS_IMAGE:?Set ISMENOS_IMAGE in .env}
     ports:
       - "${ISMENOS_HTTP_PORT:-8080}:80"
     environment:
+      # APP_* = external operator-facing inputs from .env
+      # app.* = internal CodeIgniter config mapping
+      # Keep 1:1 mapping for clarity. APP_BASE_URL stays sole source of truth.
       CI_ENVIRONMENT: ${CI_ENVIRONMENT:-production}
       APP_BASE_URL: ${APP_BASE_URL:-http://localhost:8080}
       app.baseURL: ${APP_BASE_URL:-http://localhost:8080}
       app.forceGlobalSecureRequests: ${APP_FORCE_GLOBAL_SECURE_REQUESTS:-false}
-      app.indexPage: ${APP_INDEX_PAGE-}
-      app.proxyIPs: ${APP_PROXY_IPS-}
+      app.indexPage: ${APP_INDEX_PAGE:-}
+      app.proxyIPs: ${APP_PROXY_IPS:-}
       AUTO_MIGRATE: ${AUTO_MIGRATE:-false}
       CI_ENCRYPTION_KEY: ${CI_ENCRYPTION_KEY:?Set CI_ENCRYPTION_KEY in .env}
       MARIADB_PASSWORD: ${MARIADB_PASSWORD:?Set MARIADB_PASSWORD in .env}
       ISMENOS_ADMIN_USERNAME: ${ISMENOS_ADMIN_USERNAME:?Set ISMENOS_ADMIN_USERNAME in .env}
-      ISMENOS_ADMIN_PASSWORD: ${ISMENOS_ADMIN_PASSWORD}
-      ISMENOS_ADMIN_PASSWORD_HASH: ${ISMENOS_ADMIN_PASSWORD_HASH}
+      ISMENOS_ADMIN_PASSWORD: ${ISMENOS_ADMIN_PASSWORD:-}
+      ISMENOS_ADMIN_PASSWORD_HASH: ${ISMENOS_ADMIN_PASSWORD_HASH:-}
       NFC_TOKEN_BYTES: ${NFC_TOKEN_BYTES:-12}
       NOTIFICATIONS_ENABLED: ${NOTIFICATIONS_ENABLED:-false}
       APPRISE_API_URL: ${APPRISE_API_URL:-http://apprise:8000}
       PUSH_NOTIFICATIONS_ENABLED: ${PUSH_NOTIFICATIONS_ENABLED:-false}
-      PUSH_VAPID_SUBJECT: ${PUSH_VAPID_SUBJECT}
-      PUSH_VAPID_PUBLIC_KEY: ${PUSH_VAPID_PUBLIC_KEY}
-      PUSH_VAPID_PRIVATE_KEY: ${PUSH_VAPID_PRIVATE_KEY}
+      PUSH_VAPID_SUBJECT: ${PUSH_VAPID_SUBJECT:-}
+      PUSH_VAPID_PUBLIC_KEY: ${PUSH_VAPID_PUBLIC_KEY:-}
+      PUSH_VAPID_PRIVATE_KEY: ${PUSH_VAPID_PRIVATE_KEY:-}
       PUSH_DEFAULT_ICON_PATH: ${PUSH_DEFAULT_ICON_PATH:-/favicon.ico}
       PUSH_DEFAULT_BADGE_PATH: ${PUSH_DEFAULT_BADGE_PATH:-/favicon.ico}
       PUSH_DEFAULT_CLICK_PATH: ${PUSH_DEFAULT_CLICK_PATH:-/app/}
