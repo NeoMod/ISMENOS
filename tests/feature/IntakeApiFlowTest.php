@@ -18,8 +18,10 @@ final class IntakeApiFlowTest extends CIUnitTestCase
 
     public function testCreateUndoFlowKeepsEventLogAndTotalsCorrect(): void
     {
+        $historyDate = gmdate('Y-m-d');
+
         $payload = [
-            'timestamp' => '2026-04-26T08:30:00',
+            'timestamp' => $historyDate . 'T08:30:00',
             'volume_ml' => 250,
             'drink_type_id' => 1,
             'note' => 'Morning glass',
@@ -83,7 +85,7 @@ final class IntakeApiFlowTest extends CIUnitTestCase
 
         $history = $this
             ->withSession($this->authSession())
-            ->call('GET', 'api/history?start=2026-04-26&end=2026-04-26');
+            ->call('GET', 'api/history?start=' . $historyDate . '&end=' . $historyDate);
 
         $history->assertStatus(200);
         $historyJson = json_decode((string) $history->getJSON(), true);
