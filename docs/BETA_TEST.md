@@ -55,6 +55,12 @@ Use real deploy where possible. Prefer real phones, real browsers, and pinned pr
 - [ ] Daily summary command runs manually.
 - [ ] Scheduled daily summary remains duplicate-safe across repeated runs.
 
+## Quick Actions
+
+- [ ] Direct Quick Action can be created and logs exact configured `ml`.
+- [ ] Container Quick Action can be created and logs selected container capacity.
+- [ ] UI prevents mixed volume plus container configuration in one Quick Action.
+
 ## Scheduled Jobs
 
 - [ ] Host scheduler exists for `php spark ismenos:daily-summary`.

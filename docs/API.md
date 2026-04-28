@@ -143,6 +143,18 @@ Legacy `PATCH /api/intake/{id}` remains reserved for backward compatibility and 
 - `PATCH /api/drink-types/{id}`
 - `DELETE /api/drink-types/{id}`
 
+Quick Action payload semantics:
+
+- Direct mode:
+  - `volume_ml` required
+  - `container_id` must be `null`
+- Container mode:
+  - `container_id` required
+  - `volume_ml` must be `null` or omitted
+  - logged volume is derived from container `capacity_ml`
+  - effective volume is derived from container capacity plus drink type hydration factor
+- Clients should not send conflicting `volume_ml` and `container_id` together
+
 Containers cannot be used for intake until `capacity_ml` is set and `is_enabled=1`.
 
 ## NFC

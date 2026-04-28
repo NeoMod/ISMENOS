@@ -90,6 +90,10 @@ Apprise and browser push are separate transports.
 - `NOTIFICATIONS_ENABLED=true` with `APPRISE_API_URL` enables Apprise sends
 - `PUSH_NOTIFICATIONS_ENABLED=true` plus VAPID keys enables browser push subscriptions in Settings
 - Settings manages push subscriptions, Apprise targets, and daily summary rules
+- Settings Quick Actions can be Direct or Container-based
+- Direct Quick Actions log fixed `ml`
+- Container Quick Actions log saved container capacity
+- Quick Action form uses one source of truth at a time, not both volume and container together
 - Daily summary rules can deliver through Browser Push or an Apprise target
 - Browser Push rules require at least one subscribed device on the account
 - Apprise rules require `NOTIFICATIONS_ENABLED=true` and valid target URL
