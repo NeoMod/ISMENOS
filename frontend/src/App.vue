@@ -161,23 +161,24 @@ const todayPercent = computed(() => Math.min(999, Math.round((todayValue.value /
 const activeEvents = computed(() => today.value.events.filter((event) => event.volume_ml > 0 && !event.undone_at).slice(0, 5));
 const lastUndoable = computed(() => today.value.events.find((event) => event.volume_ml > 0 && !event.undone_at));
 const quickActionsSorted = computed(() => quickActions.value.slice().sort((left, right) => left.sort_order - right.sort_order || left.id - right.id));
-const activeQuickActions = computed(() => quickActionsSorted.value.filter((item) => item.is_enabled));
+const activeQuickActions = computed(() => quickActionsSorted.value.filter((item) => flagValue(item.is_enabled)));
 const volumeQuickActions = computed(() => activeQuickActions.value.filter((item) => item.volume_ml));
-const enabledContainers = computed(() => containers.value.filter((item) => item.is_enabled && item.capacity_ml));
+const enabledContainers = computed(() => containers.value.filter((item) => flagValue(item.is_enabled) && item.capacity_ml));
 const defaultDrinkTypeId = computed(() => {
-  const explicitDefault = drinkTypes.value.find((item) => item.is_default);
+  const explicitDefault = drinkTypes.value.find((item) => flagValue(item.is_default));
   if (explicitDefault) {
-    return explicitDefault.id;
+    return normalizedId(explicitDefault.id);
   }
 
   const water = drinkTypes.value.find((item) => item.name.trim().toLowerCase() === 'water');
-  return water?.id ?? drinkTypes.value[0]?.id ?? null;
+  return normalizedId(water?.id ?? drinkTypes.value[0]?.id ?? null);
 });
 const drinkTypesMissing = computed(() => drinkTypes.value.length === 0);
-const selectedCustomDrinkType = computed(() => findDrinkType(customDrinkTypeId.value));
+const fallbackDrinkType = computed(() => findDrinkType(defaultDrinkTypeId.value));
+const selectedCustomDrinkType = computed(() => findDrinkType(customDrinkTypeId.value) ?? fallbackDrinkType.value);
 const customHydrationFactor = computed(() => hydrationFactorValue(selectedCustomDrinkType.value?.hydration_factor ?? 1));
 const customEffectiveVolume = computed(() => Math.round(Math.max(Number(customVolume.value) || 0, 0) * customHydrationFactor.value));
-const quickActionFormDrinkType = computed(() => findDrinkType(quickActionForm.value.drink_type_id));
+const quickActionFormDrinkType = computed(() => findDrinkType(quickActionForm.value.drink_type_id) ?? fallbackDrinkType.value);
 const quickActionFormHydrationFactor = computed(() => hydrationFactorValue(quickActionFormDrinkType.value?.hydration_factor ?? 1));
 const quickActionVolumeText = computed(() => textValue(quickActionForm.value.volume_ml));
 const quickActionFormVolume = computed(() => {
@@ -188,8 +189,7 @@ const quickActionFormEffectiveVolume = computed(() => Math.round(Math.max(quickA
 const customHydrationPreview = computed(() => `${hydrationFactorLabel(customHydrationFactor.value)} · ${effectiveVolumeLabel(Number(customVolume.value) || 0, customHydrationFactor.value)}`);
 const quickActionHydrationPreview = computed(() => `${hydrationFactorLabel(quickActionFormHydrationFactor.value)} · ${effectiveVolumeLabel(quickActionFormVolume.value ?? 0, quickActionFormHydrationFactor.value)}`);
 const drinkTypeFormFactor = computed(() => {
-  const parsed = Number(String(drinkTypeForm.value.hydration_factor ?? '').trim());
-  return Number.isFinite(parsed) ? parsed : 1;
+  return parseOptionalDecimal(drinkTypeForm.value.hydration_factor) ?? 1;
 });
 const nfcUsesQuickAction = computed(() => nfcInputMode.value === 'quick-action');
 const nfcUsesContainer = computed(() => nfcInputMode.value === 'container');
@@ -294,6 +294,40 @@ function parseOptionalMl(value: unknown): number | null {
 
   const parsed = Number(text);
   return Number.isFinite(parsed) ? parsed : null;
+}
+
+function parseOptionalDecimal(value: unknown): number | null {
+  const text = textValue(value).trim().replace(',', '.');
+  if (text === '') {
+    return null;
+  }
+
+  const parsed = Number(text);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function normalizedId(value: unknown): number | null {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function flagValue(value: unknown): boolean {
+  if (typeof value === 'boolean') {
+    return value;
+  }
+
+  if (typeof value === 'string') {
+    const normalized = value.trim().toLowerCase();
+    if (normalized === 'true') {
+      return true;
+    }
+
+    if (normalized === 'false' || normalized === '') {
+      return false;
+    }
+  }
+
+  return Number(value) === 1;
 }
 
 function showToast(tone: ToastTone, message: string, duration = 4000) {
@@ -477,12 +511,23 @@ function validateDrinkTypeForm(): boolean {
     setFieldError(drinkTypeErrors, 'name', 'Drink type name is required.');
   }
 
-  const factor = Number(String(drinkTypeForm.value.hydration_factor ?? '').trim());
+  const factor = parseOptionalDecimal(drinkTypeForm.value.hydration_factor);
   if (!Number.isFinite(factor) || factor < 0.1 || factor > 2) {
     setFieldError(drinkTypeErrors, 'hydration_factor', 'Hydration factor must be between 0.1 and 2.0.');
   }
 
   return Object.keys(drinkTypeErrors.value).length === 0;
+}
+
+function validateDrinkTypeFactorField() {
+  const factor = parseOptionalDecimal(drinkTypeForm.value.hydration_factor);
+
+  if (factor === null || factor < 0.1 || factor > 2) {
+    setFieldError(drinkTypeErrors, 'hydration_factor', 'Hydration factor must be between 0.1 and 2.0.');
+    return;
+  }
+
+  clearFieldError(drinkTypeErrors, 'hydration_factor');
 }
 
 function validateNotificationTargetForm(): boolean {
@@ -781,7 +826,7 @@ function editQuickAction(action: QuickAction) {
     volume_ml: action.volume_ml === null ? '' : String(action.volume_ml),
     drink_type_id: action.drink_type_id ?? defaultDrinkTypeId.value,
     container_id: action.container_id,
-    is_enabled: Boolean(action.is_enabled),
+    is_enabled: flagValue(action.is_enabled),
   };
   clearFieldErrors(quickActionErrors);
   openSettingsPanel(quickActionsDetails, quickActionVolumeInput);
@@ -792,7 +837,7 @@ function editContainer(container: Container) {
     id: container.id,
     name: container.name,
     capacity_ml: container.capacity_ml === null ? '' : String(container.capacity_ml),
-    is_enabled: Boolean(container.is_enabled),
+    is_enabled: flagValue(container.is_enabled),
   };
   clearFieldErrors(containerErrors);
   openSettingsPanel(containersDetails, containerCapacityInput);
@@ -803,7 +848,7 @@ function editDrinkType(drink: DrinkType) {
     id: drink.id,
     name: drink.name,
     hydration_factor: String(drink.hydration_factor),
-    is_default: Boolean(drink.is_default),
+    is_default: flagValue(drink.is_default),
   };
   clearFieldErrors(drinkTypeErrors);
   openSettingsPanel(drinkTypesDetails, drinkTypeNameInput);
@@ -829,16 +874,19 @@ function ruleDeliveryLabel(rule: NotificationRule) {
   return notificationTargets.value.find((item) => item.id === rule.target_id)?.label ?? 'Apprise target';
 }
 
-function findDrinkType(drinkTypeId: number | null | undefined) {
-  return drinkTypes.value.find((item) => item.id === drinkTypeId) ?? null;
+function findDrinkType(drinkTypeId: number | string | null | undefined) {
+  const targetId = normalizedId(drinkTypeId);
+  return drinkTypes.value.find((item) => normalizedId(item.id) === targetId) ?? null;
 }
 
-function findContainer(containerId: number | null | undefined) {
-  return containers.value.find((item) => item.id === containerId) ?? null;
+function findContainer(containerId: number | string | null | undefined) {
+  const targetId = normalizedId(containerId);
+  return containers.value.find((item) => normalizedId(item.id) === targetId) ?? null;
 }
 
-function findQuickAction(quickActionId: number | null | undefined) {
-  return quickActions.value.find((item) => item.id === quickActionId) ?? null;
+function findQuickAction(quickActionId: number | string | null | undefined) {
+  const targetId = normalizedId(quickActionId);
+  return quickActions.value.find((item) => normalizedId(item.id) === targetId) ?? null;
 }
 
 function drinkTypeName(drinkTypeId: number | null | undefined, fallback = 'Water') {
@@ -846,8 +894,7 @@ function drinkTypeName(drinkTypeId: number | null | undefined, fallback = 'Water
 }
 
 function hydrationFactorValue(value: string | number | null | undefined) {
-  const factor = Number(value ?? 1);
-  return Number.isFinite(factor) ? factor : 1;
+  return parseOptionalDecimal(value) ?? 1;
 }
 
 function hydrationFactorLabel(value: string | number | null | undefined) {
@@ -1591,7 +1638,7 @@ async function saveDrinkType() {
   const editingId = drinkTypeForm.value.id;
   const payload = {
     name: drinkTypeForm.value.name.trim(),
-    hydration_factor: Number(String(drinkTypeForm.value.hydration_factor ?? '').trim()),
+    hydration_factor: parseOptionalDecimal(drinkTypeForm.value.hydration_factor),
     is_default: drinkTypeForm.value.is_default,
     color: editingId ? undefined : '#1479f2',
     sort_order: editingId ? undefined : ((drinkTypes.value.length + 1) * 10),
@@ -2407,7 +2454,7 @@ onBeforeUnmount(() => {
                   <div class="min-w-0">
                     <p class="font-bold">{{ action.label }}</p>
                     <p class="truncate text-sm text-slate-500 dark:text-slate-400">{{ quickActionSubtitle(action) }}</p>
-                    <p class="mt-1 text-xs font-semibold" :class="action.is_enabled ? 'text-water' : 'text-slate-500 dark:text-slate-400'">{{ action.is_enabled ? 'Enabled' : 'Disabled' }}</p>
+                    <p class="mt-1 text-xs font-semibold" :class="flagValue(action.is_enabled) ? 'text-water' : 'text-slate-500 dark:text-slate-400'">{{ flagValue(action.is_enabled) ? 'Enabled' : 'Disabled' }}</p>
                   </div>
                   <div class="flex items-center gap-2">
                     <button class="tap rounded-lg border border-slate-300 px-3 py-2 text-sm font-bold dark:border-slate-700" type="button" :disabled="isSaving" @click="editQuickAction(action)">Edit</button>
@@ -2510,7 +2557,7 @@ onBeforeUnmount(() => {
                     <p class="truncate text-sm text-slate-500 dark:text-slate-400">{{ nfcTagMeta(tag) }}</p>
                     <p class="mt-1 text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">{{ tag.mode }} · {{ tag.action_type }}</p>
                   </div>
-                  <span class="text-sm font-bold" :class="tag.is_enabled ? 'text-mint' : 'text-slate-500'">{{ tag.is_enabled ? 'On' : 'Off' }}</span>
+                  <span class="text-sm font-bold" :class="flagValue(tag.is_enabled) ? 'text-mint' : 'text-slate-500'">{{ flagValue(tag.is_enabled) ? 'On' : 'Off' }}</span>
                 </div>
               </div>
             </form>
@@ -2551,7 +2598,7 @@ onBeforeUnmount(() => {
                   <div>
                     <p class="font-bold">{{ container.name }}</p>
                     <p class="text-sm font-medium text-slate-500 dark:text-slate-400">{{ container.capacity_ml ? `${container.capacity_ml} ml` : 'No capacity set' }}</p>
-                    <p class="mt-1 text-xs font-semibold" :class="container.is_enabled ? 'text-water' : 'text-slate-500 dark:text-slate-400'">{{ container.is_enabled ? 'Enabled' : 'Disabled' }}</p>
+                    <p class="mt-1 text-xs font-semibold" :class="flagValue(container.is_enabled) ? 'text-water' : 'text-slate-500 dark:text-slate-400'">{{ flagValue(container.is_enabled) ? 'Enabled' : 'Disabled' }}</p>
                   </div>
                   <div class="flex items-center gap-2">
                     <button class="tap rounded-lg border border-slate-300 px-3 py-2 text-sm font-bold dark:border-slate-700" type="button" :disabled="isSaving" @click="editContainer(container)">Edit</button>
@@ -2579,7 +2626,7 @@ onBeforeUnmount(() => {
                 </label>
                 <label class="block">
                   <span class="mb-1 block text-sm font-semibold text-slate-600 dark:text-slate-300">Hydration factor</span>
-                  <input v-model="drinkTypeForm.hydration_factor" :aria-invalid="drinkTypeErrors.hydration_factor ? 'true' : 'false'" :disabled="isSaving" class="tap w-full rounded-lg border bg-white px-3 dark:bg-slate-950" :class="drinkTypeErrors.hydration_factor ? 'border-rose-400 dark:border-rose-700' : 'border-slate-300 dark:border-slate-700'" type="number" min="0.1" max="2" step="0.05">
+                  <input v-model="drinkTypeForm.hydration_factor" :aria-invalid="drinkTypeErrors.hydration_factor ? 'true' : 'false'" :disabled="isSaving" class="tap w-full rounded-lg border bg-white px-3 dark:bg-slate-950" :class="drinkTypeErrors.hydration_factor ? 'border-rose-400 dark:border-rose-700' : 'border-slate-300 dark:border-slate-700'" type="text" inputmode="decimal" @blur="validateDrinkTypeFactorField">
                   <p v-if="drinkTypeErrors.hydration_factor" class="mt-1 text-sm font-medium text-rose-700 dark:text-rose-300">{{ drinkTypeErrors.hydration_factor }}</p>
                 </label>
                 <label class="flex items-center gap-3 rounded-lg bg-slate-50 px-3 py-3 text-sm font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
@@ -2602,7 +2649,7 @@ onBeforeUnmount(() => {
                 <div class="flex items-start justify-between gap-3">
                 <div>
                   <span class="font-bold">{{ drink.name }}</span>
-                  <p class="text-xs font-semibold text-slate-400 dark:text-slate-500">{{ drink.is_default ? 'Default drink' : 'Available for custom intake and quick actions' }}</p>
+                  <p class="text-xs font-semibold text-slate-400 dark:text-slate-500">{{ flagValue(drink.is_default) ? 'Default drink' : 'Available for custom intake and quick actions' }}</p>
                 </div>
                 <div class="flex items-center gap-2">
                   <span class="text-sm font-semibold text-slate-500 dark:text-slate-400">{{ hydrationFactorLabel(drink.hydration_factor) }}</span>

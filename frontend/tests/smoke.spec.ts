@@ -525,9 +525,9 @@ test('custom intake sends selected drink type', async ({ page }) => {
         id: 99,
         event_time: '2026-04-26T11:00:00Z',
         volume_ml: payload.volume_ml ?? 245,
-        effective_volume_ml: Math.round((payload.volume_ml ?? 245) * 0.8),
+        effective_volume_ml: Math.round((payload.volume_ml ?? 245) * (payload.drink_type_id === 3 ? 0.9 : 0.8)),
         drink_type_id: payload.drink_type_id,
-        hydration_factor: 0.8,
+        hydration_factor: payload.drink_type_id === 3 ? 0.9 : 0.8,
         source: 'manual',
       },
     }, 201));
@@ -537,11 +537,11 @@ test('custom intake sends selected drink type', async ({ page }) => {
   await page.getByRole('button', { name: /Custom/i }).click();
   await page.getByLabel('Custom volume').fill('245');
   await expect(page.getByText('1.00x hydration · 245 ml effective')).toBeVisible();
-  await page.getByLabel('Drink type').selectOption('2');
-  await expect(page.getByText('0.80x hydration · 196 ml effective')).toBeVisible();
+  await page.getByLabel('Drink type').selectOption('3');
+  await expect(page.getByText('0.90x hydration · 221 ml effective')).toBeVisible();
   await page.getByRole('button', { name: 'Log' }).click();
 
-  expect(postedDrinkTypeId).toBe(2);
+  expect(postedDrinkTypeId).toBe(3);
   expect(postedVolumeMl).toBe(245);
   await expect(page.getByText('245 ml logged.')).toBeVisible();
 });
@@ -677,6 +677,48 @@ test('container management supports create edit delete flow', async ({ page }) =
   await expect(page.getByText('Container deleted.')).toBeVisible();
 });
 
+test('container enabled false persists after save', async ({ page }) => {
+  let containers = [
+    { id: 1, name: 'Glass', capacity_ml: 250, is_enabled: 1, sort_order: 10 },
+  ];
+  let updatePayload: Record<string, unknown> | null = null;
+
+  await mockApi(page, (method, path) => {
+    if (path === '/api/containers' && method === 'GET') {
+      return apiOk({ items: containers });
+    }
+
+    return defaultApiResponse(method, path);
+  });
+
+  await page.route('**/api/containers/1', async (route) => {
+    updatePayload = JSON.parse(route.request().postData() ?? '{}');
+    containers = [
+      {
+        id: 1,
+        name: String(updatePayload.name ?? 'Glass'),
+        capacity_ml: Number(updatePayload.capacity_ml ?? 250),
+        is_enabled: updatePayload.is_enabled ? 1 : 0,
+        sort_order: 10,
+      },
+    ];
+
+    await fulfillJson(route, apiOk({ item: containers[0] }));
+  });
+
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Settings' }).click();
+  const containersCard = await openSettingsSection(page, 'Containers');
+
+  await containersCard.getByRole('button', { name: 'Edit' }).first().click();
+  await containersCard.locator('input[type="checkbox"]').uncheck();
+  await containersCard.getByRole('button', { name: 'Save' }).click();
+
+  expect(updatePayload?.is_enabled).toBe(false);
+  await expect(page.getByText('Container saved.')).toBeVisible();
+  await expect(containersCard.getByText('Disabled')).toBeVisible();
+});
+
 test('nfc direct volume hides container and quick action mode inherits fields', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Settings' }).click();
@@ -711,12 +753,12 @@ test('drink type management supports create edit delete flow', async ({ page }) 
     }
 
     if (path === '/api/drink-types' && method === 'POST') {
-      drinkTypes = [...drinkTypes, { id: 3, name: 'Juice', hydration_factor: 0.75, color: '#1479f2', is_default: 0 }];
+      drinkTypes = [...drinkTypes, { id: 3, name: 'Juice', hydration_factor: 0.91, color: '#1479f2', is_default: 0 }];
       return apiOk({ item: drinkTypes[drinkTypes.length - 1] }, 201);
     }
 
     if (path === '/api/drink-types/3' && method === 'PATCH') {
-      drinkTypes = drinkTypes.map((item) => (item.id === 3 ? { ...item, name: 'Fresh Juice', hydration_factor: 0.85 } : item));
+      drinkTypes = drinkTypes.map((item) => (item.id === 3 ? { ...item, name: 'Fresh Juice', hydration_factor: 0.91 } : item));
       return apiOk({ item: drinkTypes.find((item) => item.id === 3) });
     }
 
@@ -733,16 +775,21 @@ test('drink type management supports create edit delete flow', async ({ page }) 
   const drinkTypesCard = await openSettingsSection(page, 'Drink types');
 
   await drinkTypesCard.getByLabel('Name').fill('Juice');
-  await drinkTypesCard.getByLabel('Hydration factor').fill('0.75');
+  await drinkTypesCard.getByLabel('Hydration factor').click();
+  await drinkTypesCard.getByLabel('Hydration factor').fill('');
+  await drinkTypesCard.getByLabel('Hydration factor').fill('0.91');
   await drinkTypesCard.getByRole('button', { name: 'Create' }).click();
   await expect(page.getByText('Drink type created.')).toBeVisible();
   await expect(drinkTypesCard.getByText('Juice')).toBeVisible();
+  await expect(drinkTypesCard.getByText('0.91x hydration')).toBeVisible();
 
   await drinkTypesCard.getByRole('button', { name: 'Edit' }).last().click();
   await expect(drinkTypesCard.getByRole('button', { name: 'Save' })).toBeVisible();
   await expect(drinkTypesCard.getByLabel('Name')).toBeFocused();
   await drinkTypesCard.getByLabel('Name').fill('Fresh Juice');
-  await drinkTypesCard.getByLabel('Hydration factor').fill('0.85');
+  await drinkTypesCard.getByLabel('Hydration factor').click();
+  await drinkTypesCard.getByLabel('Hydration factor').fill('');
+  await drinkTypesCard.getByLabel('Hydration factor').fill('0.91');
   await drinkTypesCard.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText('Drink type saved.')).toBeVisible();
   await expect(drinkTypesCard.getByText('Fresh Juice')).toBeVisible();
