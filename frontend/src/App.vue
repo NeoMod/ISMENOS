@@ -188,9 +188,12 @@ const quickActionFormVolume = computed(() => {
 const quickActionFormEffectiveVolume = computed(() => Math.round(Math.max(quickActionFormVolume.value ?? 0, 0) * quickActionFormHydrationFactor.value));
 const customHydrationPreview = computed(() => `${hydrationFactorLabel(customHydrationFactor.value)} · ${effectiveVolumeLabel(Number(customVolume.value) || 0, customHydrationFactor.value)}`);
 const quickActionHydrationPreview = computed(() => `${hydrationFactorLabel(quickActionFormHydrationFactor.value)} · ${effectiveVolumeLabel(quickActionFormVolume.value ?? 0, quickActionFormHydrationFactor.value)}`);
-const drinkTypeFormFactor = computed(() => {
-  return parseOptionalDecimal(drinkTypeForm.value.hydration_factor) ?? 1;
-});
+const drinkTypeFormFactor = computed(() => parseOptionalDecimal(drinkTypeForm.value.hydration_factor));
+const drinkTypeFormFactorPreview = computed(() => (
+  drinkTypeFormFactor.value === null
+    ? 'Enter a valid hydration factor.'
+    : hydrationFactorLabel(drinkTypeFormFactor.value)
+));
 const nfcUsesQuickAction = computed(() => nfcInputMode.value === 'quick-action');
 const nfcUsesContainer = computed(() => nfcInputMode.value === 'container');
 const nfcUsesDirectVolume = computed(() => nfcInputMode.value === 'volume');
@@ -512,7 +515,7 @@ function validateDrinkTypeForm(): boolean {
   }
 
   const factor = parseOptionalDecimal(drinkTypeForm.value.hydration_factor);
-  if (!Number.isFinite(factor) || factor < 0.1 || factor > 2) {
+  if (factor === null || factor < 0.1 || factor > 2) {
     setFieldError(drinkTypeErrors, 'hydration_factor', 'Hydration factor must be between 0.1 and 2.0.');
   }
 
@@ -1636,9 +1639,15 @@ async function saveDrinkType() {
   }
 
   const editingId = drinkTypeForm.value.id;
+  const hydrationFactor = parseOptionalDecimal(drinkTypeForm.value.hydration_factor);
+  if (hydrationFactor === null) {
+    setFieldError(drinkTypeErrors, 'hydration_factor', 'Hydration factor must be between 0.1 and 2.0.');
+    return;
+  }
+
   const payload = {
     name: drinkTypeForm.value.name.trim(),
-    hydration_factor: parseOptionalDecimal(drinkTypeForm.value.hydration_factor),
+    hydration_factor: hydrationFactor,
     is_default: drinkTypeForm.value.is_default,
     color: editingId ? undefined : '#1479f2',
     sort_order: editingId ? undefined : ((drinkTypes.value.length + 1) * 10),
@@ -2633,7 +2642,7 @@ onBeforeUnmount(() => {
                   <input v-model="drinkTypeForm.is_default" :disabled="isSaving" class="h-4 w-4" type="checkbox">
                   Default drink
                 </label>
-                <p class="text-sm font-medium text-slate-500 dark:text-slate-400">{{ hydrationFactorLabel(drinkTypeFormFactor) }}</p>
+                <p class="text-sm font-medium text-slate-500 dark:text-slate-400">{{ drinkTypeFormFactorPreview }}</p>
                 <div class="grid grid-cols-2 gap-3">
                   <button class="tap flex items-center justify-center gap-2 rounded-lg bg-water px-4 py-3 font-bold text-white disabled:cursor-not-allowed disabled:opacity-50" type="submit" :disabled="isSaving">
                     <Save class="h-5 w-5" />
