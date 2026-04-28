@@ -391,6 +391,8 @@ test('app loads and today page visible', async ({ page }) => {
 
   await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Glass' })).toBeVisible();
+  await expect(page.getByText('Daily progress')).toHaveCount(0);
+  await expect(page.getByText(/of 2,000 ml|of 2000 ml/)).toBeVisible();
 });
 
 test('history page visible', async ({ page }) => {
@@ -781,7 +783,11 @@ test('drink type management supports create edit delete flow', async ({ page }) 
   await drinkTypesCard.getByRole('button', { name: 'Create' }).click();
   await expect(page.getByText('Drink type created.')).toBeVisible();
   await expect(drinkTypesCard.getByText('Juice')).toBeVisible();
-  await expect(drinkTypesCard.getByText('0.91x hydration')).toBeVisible();
+  await expect(drinkTypesCard.getByText('0.91x')).toBeVisible();
+  await expect(drinkTypesCard.getByText('Custom')).toBeVisible();
+  await expect(drinkTypesCard.getByText('Quick')).toBeVisible();
+  await expect(drinkTypesCard.getByRole('button', { name: 'Edit' }).last()).toBeVisible();
+  await expect(drinkTypesCard.getByRole('button', { name: 'Delete' }).last()).toBeVisible();
 
   await drinkTypesCard.getByRole('button', { name: 'Edit' }).last().click();
   await expect(drinkTypesCard.getByRole('button', { name: 'Save' })).toBeVisible();

@@ -24,7 +24,9 @@ body {
   margin: 0;
   min-height: 100dvh;
   overflow: hidden;
-  background: #f8fafc;
+  background:
+    radial-gradient(circle at top, rgba(186, 230, 253, 0.45), transparent 38%),
+    #f8fafc;
 }
 
 button,
@@ -38,6 +40,41 @@ textarea {
 .tap {
   min-height: 52px;
   min-width: 52px;
+  transition:
+    transform 160ms ease,
+    box-shadow 160ms ease,
+    border-color 160ms ease,
+    background-color 160ms ease,
+    color 160ms ease;
+}
+
+.tap:active {
+  transform: scale(0.985);
+}
+
+details > summary {
+  transition: color 160ms ease;
+}
+
+.water-card {
+  position: relative;
+}
+
+.water-fill {
+  transform-origin: bottom center;
+  animation: water-rise 700ms ease-out;
+}
+
+@keyframes water-rise {
+  from {
+    opacity: 0.35;
+    transform: scaleY(0.15);
+  }
+
+  to {
+    opacity: 0.9;
+    transform: scaleY(1);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

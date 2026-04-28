@@ -22,7 +22,6 @@ import {
 } from 'lucide-vue-next';
 import { api, toApiError, type Container, type DrinkType, type IntakeEvent, type NfcTag, type NotificationRule, type NotificationTarget, type Profile, type PushConfig, type PushSubscriptionItem, type QuickAction, type StatsPayload } from './api';
 import ToastStack from './components/ToastStack.vue';
-import ProgressRing from './components/ProgressRing.vue';
 import WeeklyChart from './components/WeeklyChart.vue';
 
 type Tab = 'today' | 'history' | 'stats' | 'settings';
@@ -158,6 +157,7 @@ const isSaving = computed(() => savingAction.value !== null);
 const todayValue = computed(() => today.value.totals.effective_volume_ml);
 const todayTarget = computed(() => today.value.totals.target_ml || profile.value.daily_target_ml);
 const todayPercent = computed(() => Math.min(999, Math.round((todayValue.value / Math.max(todayTarget.value, 1)) * 100)));
+const todayVisualPercent = computed(() => Math.min(Math.max(todayPercent.value, 0), 100));
 const activeEvents = computed(() => today.value.events.filter((event) => event.volume_ml > 0 && !event.undone_at).slice(0, 5));
 const lastUndoable = computed(() => today.value.events.find((event) => event.volume_ml > 0 && !event.undone_at));
 const quickActionsSorted = computed(() => quickActions.value.slice().sort((left, right) => left.sort_order - right.sort_order || left.id - right.id));
@@ -1875,27 +1875,37 @@ onBeforeUnmount(() => {
         </div>
 
         <section v-show="activeTab === 'today'" class="space-y-4 pb-2">
-          <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-calm dark:border-slate-800 dark:bg-slate-900">
-            <div class="grid items-center gap-4 sm:grid-cols-[auto,1fr]">
-              <ProgressRing :value="todayValue" :target="todayTarget" :percent="todayPercent" />
-              <div class="space-y-3">
-                <div>
-                  <p class="text-sm font-semibold uppercase tracking-wide text-water">Daily progress</p>
-                  <p class="mt-1 text-3xl font-extrabold">{{ todayPercent }}%</p>
-                  <p class="mt-1 text-sm font-medium text-slate-500 dark:text-slate-400">{{ formatVolume(todayValue) }} of {{ formatVolume(todayTarget) }}</p>
+          <div class="overflow-hidden rounded-[28px] border border-sky-100 bg-gradient-to-br from-white via-sky-50 to-cyan-100 p-5 shadow-[0_18px_40px_rgba(14,116,144,0.14)] dark:border-slate-800 dark:bg-slate-900 dark:from-slate-900 dark:via-slate-900 dark:to-slate-950 dark:shadow-calm">
+            <div class="grid items-center gap-4 sm:grid-cols-[minmax(0,240px),1fr]">
+              <div class="water-card relative mx-auto w-full max-w-[240px] rounded-[26px] border border-white/70 bg-white/80 p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_16px_30px_rgba(14,116,144,0.16)] backdrop-blur dark:border-slate-800/90 dark:bg-slate-900/90 dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.04),0_16px_30px_rgba(15,23,42,0.45)]">
+                <div class="relative overflow-hidden rounded-[22px] bg-gradient-to-b from-sky-50 via-cyan-50 to-blue-100 px-4 pb-5 pt-4 dark:from-slate-950 dark:via-slate-900 dark:to-slate-800">
+                  <div class="water-fill absolute inset-x-0 bottom-0 rounded-b-[22px] bg-gradient-to-t from-cyan-500 via-sky-400 to-cyan-200 opacity-90" :style="{ height: `${todayVisualPercent}%` }" />
+                  <div class="absolute inset-x-3 bottom-2 h-2 rounded-full bg-white/30 blur-sm dark:bg-sky-100/10" />
+                  <div class="relative z-10 flex min-h-[176px] flex-col justify-between">
+                    <div class="flex items-center justify-between">
+                      <span class="inline-flex items-center gap-2 rounded-full bg-white/80 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.18em] text-sky-700 shadow-sm dark:bg-slate-900/70 dark:text-sky-200">Today</span>
+                      <Droplet class="h-5 w-5 text-sky-500 dark:text-sky-300" />
+                    </div>
+                    <div>
+                      <p class="text-4xl font-black tracking-tight text-slate-900 dark:text-white">{{ formatVolume(todayValue) }}</p>
+                      <p class="mt-2 text-sm font-semibold text-slate-700 dark:text-slate-200">{{ todayPercent }}% of {{ formatVolume(todayTarget) }}</p>
+                    </div>
+                  </div>
                 </div>
+              </div>
+              <div class="space-y-3">
                 <div class="grid grid-cols-2 gap-3">
-                  <div class="rounded-xl bg-slate-50 px-3 py-3 dark:bg-slate-800">
-                    <p class="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Events</p>
+                  <div class="rounded-2xl border border-white/70 bg-white/75 px-3 py-3 shadow-sm backdrop-blur dark:border-slate-800 dark:bg-slate-900/90">
+                    <p class="text-[11px] font-bold uppercase tracking-[0.16em] text-slate-500 dark:text-slate-400">Events</p>
                     <p class="mt-1 text-xl font-extrabold">{{ today.events.filter((event) => event.volume_ml > 0 && !event.undone_at).length }}</p>
                   </div>
-                  <div class="rounded-xl bg-slate-50 px-3 py-3 dark:bg-slate-800">
-                    <p class="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Remaining</p>
+                  <div class="rounded-2xl border border-white/70 bg-white/75 px-3 py-3 shadow-sm backdrop-blur dark:border-slate-800 dark:bg-slate-900/90">
+                    <p class="text-[11px] font-bold uppercase tracking-[0.16em] text-slate-500 dark:text-slate-400">Remaining</p>
                     <p class="mt-1 text-xl font-extrabold">{{ formatVolume(Math.max(todayTarget - todayValue, 0)) }}</p>
                   </div>
                 </div>
                 <button
-                  class="tap inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-300 px-4 py-3 text-sm font-bold text-slate-700 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:text-slate-200"
+                  class="tap inline-flex w-full items-center justify-center gap-2 rounded-2xl border border-sky-200 bg-white/85 px-4 py-3 text-sm font-bold text-sky-800 shadow-sm transition hover:border-sky-300 hover:bg-white disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                   type="button"
                   :disabled="!lastUndoable || isSaving"
                   @click="undoLast"
@@ -2654,20 +2664,27 @@ onBeforeUnmount(() => {
               <div v-if="drinkTypesMissing" class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100">
                 No drink types found. Recommended defaults: Water 1.0, Tea 0.9, Coffee 0.8, Sports drink 1.0.
               </div>
-              <div v-for="drink in drinkTypes" :key="drink.id" class="rounded-lg bg-slate-50 px-3 py-3 dark:bg-slate-800">
+              <div v-for="drink in drinkTypes" :key="drink.id" class="rounded-2xl border border-slate-200 bg-gradient-to-r from-white to-slate-50 px-3 py-3 shadow-sm transition dark:border-slate-700 dark:from-slate-900 dark:to-slate-800">
                 <div class="flex items-start justify-between gap-3">
-                <div>
-                  <span class="font-bold">{{ drink.name }}</span>
-                  <p class="text-xs font-semibold text-slate-400 dark:text-slate-500">{{ flagValue(drink.is_default) ? 'Default drink' : 'Available for custom intake and quick actions' }}</p>
-                </div>
-                <div class="flex items-center gap-2">
-                  <span class="text-sm font-semibold text-slate-500 dark:text-slate-400">{{ hydrationFactorLabel(drink.hydration_factor) }}</span>
-                  <button class="tap rounded-lg border border-slate-300 px-3 py-2 text-sm font-bold dark:border-slate-700" type="button" :disabled="isSaving" @click="editDrinkType(drink)">Edit</button>
-                  <button class="tap flex items-center gap-2 rounded-lg border border-rose-300 px-3 py-2 text-sm font-bold text-rose-700 dark:border-rose-800 dark:text-rose-300" type="button" :disabled="isSaving" @click="deleteDrinkType(drink)">
-                    <Trash2 class="h-4 w-4" />
-                    Delete
-                  </button>
-                </div>
+                  <div class="min-w-0 flex-1">
+                    <span class="block truncate font-bold">{{ drink.name }}</span>
+                    <div class="mt-2 flex flex-wrap items-center gap-2">
+                      <span class="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold" :class="hydrationFactorValue(drink.hydration_factor) === 1 ? 'bg-sky-100 text-sky-700 dark:bg-sky-950/60 dark:text-sky-200' : 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-200'">
+                        <Droplet class="h-3.5 w-3.5" />
+                        {{ hydrationFactorValue(drink.hydration_factor).toFixed(2) }}x
+                      </span>
+                      <span v-if="flagValue(drink.is_default)" class="inline-flex items-center rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-bold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-200">Default</span>
+                      <span class="inline-flex items-center rounded-full bg-slate-200 px-2.5 py-1 text-xs font-bold text-slate-600 dark:bg-slate-700 dark:text-slate-200">Custom</span>
+                      <span class="inline-flex items-center rounded-full bg-slate-200 px-2.5 py-1 text-xs font-bold text-slate-600 dark:bg-slate-700 dark:text-slate-200">Quick</span>
+                    </div>
+                  </div>
+                  <div class="flex shrink-0 items-center gap-2">
+                    <button class="tap inline-flex min-w-[84px] items-center justify-center rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold transition hover:border-slate-400 dark:border-slate-700" type="button" :disabled="isSaving" @click="editDrinkType(drink)">Edit</button>
+                    <button class="tap inline-flex min-w-[84px] items-center justify-center gap-2 rounded-xl border border-rose-300 px-3 py-2 text-sm font-bold text-rose-700 transition hover:border-rose-400 dark:border-rose-800 dark:text-rose-300" type="button" :disabled="isSaving" @click="deleteDrinkType(drink)">
+                      <Trash2 class="h-4 w-4" />
+                      Delete
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
