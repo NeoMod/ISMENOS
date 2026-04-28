@@ -27,6 +27,7 @@ type Tab = 'today' | 'history' | 'stats' | 'settings';
 type PushPermissionState = NotificationPermission | 'unsupported';
 type RuleDelivery = 'push' | 'apprise';
 type ToastTone = 'success' | 'error' | 'info';
+type QuickActionInputMode = 'volume' | 'container';
 type ToastItem = { id: number; tone: ToastTone; message: string };
 type FieldErrors = Record<string, string>;
 const DEFAULT_HISTORY_RANGE_DAYS = 7;
@@ -104,6 +105,7 @@ const drinkTypeErrors = ref<FieldErrors>({});
 const notificationTargetErrors = ref<FieldErrors>({});
 const notificationRuleErrors = ref<FieldErrors>({});
 const nfcInputMode = ref<'volume' | 'container' | 'quick-action'>('volume');
+const quickActionInputMode = ref<QuickActionInputMode>('volume');
 const quickActionForm = ref({
   id: null as number | null,
   label: '',
@@ -147,6 +149,7 @@ const containersDetails = ref<HTMLDetailsElement | null>(null);
 const drinkTypesDetails = ref<HTMLDetailsElement | null>(null);
 const quickActionNameInput = ref<HTMLInputElement | null>(null);
 const quickActionVolumeInput = ref<HTMLInputElement | null>(null);
+const quickActionContainerInput = ref<HTMLSelectElement | null>(null);
 const containerNameInput = ref<HTMLInputElement | null>(null);
 const containerCapacityInput = ref<HTMLInputElement | null>(null);
 const drinkTypeNameInput = ref<HTMLInputElement | null>(null);
@@ -161,7 +164,7 @@ const activeEvents = computed(() => today.value.events.filter((event) => event.v
 const lastUndoable = computed(() => today.value.events.find((event) => event.volume_ml > 0 && !event.undone_at));
 const quickActionsSorted = computed(() => quickActions.value.slice().sort((left, right) => left.sort_order - right.sort_order || left.id - right.id));
 const activeQuickActions = computed(() => quickActionsSorted.value.filter((item) => flagValue(item.is_enabled)));
-const volumeQuickActions = computed(() => activeQuickActions.value.filter((item) => item.volume_ml));
+const volumeQuickActions = computed(() => activeQuickActions.value.filter((item) => item.volume_ml || item.container_id));
 const enabledContainers = computed(() => containers.value.filter((item) => flagValue(item.is_enabled) && item.capacity_ml));
 const defaultDrinkTypeId = computed(() => {
   const explicitDefault = drinkTypes.value.find((item) => flagValue(item.is_default));
@@ -179,8 +182,17 @@ const customHydrationFactor = computed(() => hydrationFactorValue(selectedCustom
 const customEffectiveVolume = computed(() => Math.round(Math.max(Number(customVolume.value) || 0, 0) * customHydrationFactor.value));
 const quickActionFormDrinkType = computed(() => findDrinkType(quickActionForm.value.drink_type_id) ?? fallbackDrinkType.value);
 const quickActionFormHydrationFactor = computed(() => hydrationFactorValue(quickActionFormDrinkType.value?.hydration_factor ?? 1));
+const quickActionUsesContainer = computed(() => quickActionInputMode.value === 'container');
+const quickActionUsesDirectVolume = computed(() => quickActionInputMode.value === 'volume');
+const editingQuickAction = computed(() => findQuickAction(quickActionForm.value.id));
+const quickActionAllowsBlankVolume = computed(() => Boolean(editingQuickAction.value && isBuiltInCustomQuickAction(editingQuickAction.value)));
+const quickActionSelectedContainer = computed(() => findContainer(quickActionForm.value.container_id));
 const quickActionVolumeText = computed(() => textValue(quickActionForm.value.volume_ml));
 const quickActionFormVolume = computed(() => {
+  if (quickActionUsesContainer.value) {
+    return quickActionSelectedContainer.value?.capacity_ml ?? null;
+  }
+
   const parsed = parseOptionalMl(quickActionForm.value.volume_ml);
   return parsed !== null && parsed > 0 ? parsed : null;
 });
@@ -450,10 +462,18 @@ function validateQuickActionForm(): boolean {
     setFieldError(quickActionErrors, 'label', 'Quick action name is required.');
   }
 
-  const volumeText = quickActionVolumeText.value.trim();
-  const volume = parseOptionalMl(quickActionForm.value.volume_ml);
-  if (volumeText !== '' && (volume === null || volume < 1 || volume > 10000)) {
-    setFieldError(quickActionErrors, 'volume_ml', 'Volume must be blank or between 1 and 10000 ml.');
+  if (quickActionUsesDirectVolume.value) {
+    const volumeText = quickActionVolumeText.value.trim();
+    const volume = parseOptionalMl(quickActionForm.value.volume_ml);
+    if (volumeText === '' && !quickActionAllowsBlankVolume.value) {
+      setFieldError(quickActionErrors, 'volume_ml', 'Enter a volume for Direct mode.');
+    } else if (volumeText !== '' && (volume === null || volume < 1 || volume > 10000)) {
+      setFieldError(quickActionErrors, 'volume_ml', 'Volume must be between 1 and 10000 ml.');
+    }
+  }
+
+  if (quickActionUsesContainer.value && !quickActionForm.value.container_id) {
+    setFieldError(quickActionErrors, 'container_id', 'Choose a container for Container mode.');
   }
 
   if (!quickActionForm.value.drink_type_id) {
@@ -484,16 +504,25 @@ function validateContainerForm(): boolean {
 }
 
 function validateQuickActionVolumeField() {
-  const volumeText = quickActionVolumeText.value.trim();
-  const volume = parseOptionalMl(quickActionForm.value.volume_ml);
-
-  if (volumeText === '') {
+  if (!quickActionUsesDirectVolume.value) {
     clearFieldError(quickActionErrors, 'volume_ml');
     return;
   }
 
+  const volumeText = quickActionVolumeText.value.trim();
+  const volume = parseOptionalMl(quickActionForm.value.volume_ml);
+
+  if (volumeText === '') {
+    if (quickActionAllowsBlankVolume.value) {
+      clearFieldError(quickActionErrors, 'volume_ml');
+    } else {
+      setFieldError(quickActionErrors, 'volume_ml', 'Enter a volume for Direct mode.');
+    }
+    return;
+  }
+
   if (volume === null || volume < 1 || volume > 10000) {
-    setFieldError(quickActionErrors, 'volume_ml', 'Volume must be blank or between 1 and 10000 ml.');
+    setFieldError(quickActionErrors, 'volume_ml', 'Volume must be between 1 and 10000 ml.');
     return;
   }
 
@@ -670,12 +699,17 @@ function applyQuickActionApiValidation(caught: unknown): boolean {
   }
 
   if (detail.includes('volume_ml')) {
-    setFieldError(quickActionErrors, 'volume_ml', 'Volume must be blank or between 1 and 10000 ml.');
+    setFieldError(quickActionErrors, 'volume_ml', 'Volume must be between 1 and 10000 ml.');
     return true;
   }
 
   if (detail.includes('drink_type_id')) {
     setFieldError(quickActionErrors, 'drink_type_id', 'Choose a drink type.');
+    return true;
+  }
+
+  if (detail.includes('container_id')) {
+    setFieldError(quickActionErrors, 'container_id', 'Choose a container for Container mode.');
     return true;
   }
 
@@ -783,6 +817,7 @@ function resetNotificationTargetForm() {
 }
 
 function resetQuickActionForm() {
+  quickActionInputMode.value = 'volume';
   quickActionForm.value = {
     id: null,
     label: '',
@@ -837,16 +872,17 @@ function editNotificationTarget(target: NotificationTarget) {
 }
 
 function editQuickAction(action: QuickAction) {
+  quickActionInputMode.value = action.container_id ? 'container' : 'volume';
   quickActionForm.value = {
     id: action.id,
     label: action.label,
-    volume_ml: action.volume_ml === null ? '' : String(action.volume_ml),
+    volume_ml: action.container_id ? '' : (action.volume_ml === null ? '' : String(action.volume_ml)),
     drink_type_id: action.drink_type_id ?? defaultDrinkTypeId.value,
     container_id: action.container_id,
     is_enabled: flagValue(action.is_enabled),
   };
   clearFieldErrors(quickActionErrors);
-  openSettingsPanel(quickActionsDetails, quickActionVolumeInput);
+  openSettingsPanel(quickActionsDetails, action.container_id ? quickActionContainerInput : quickActionVolumeInput);
 }
 
 function editContainer(container: Container) {
@@ -948,18 +984,35 @@ function openNewQuickActionForm() {
   openSettingsPanel(quickActionsDetails, quickActionNameInput);
 }
 
-function quickActionSubtitle(action: QuickAction) {
-  const parts = [
-    action.volume_ml ? formatVolume(action.volume_ml) : 'Custom amount',
-    drinkTypeName(action.drink_type_id),
-  ];
+function setQuickActionInputMode(mode: QuickActionInputMode) {
+  quickActionInputMode.value = mode;
 
-  const container = findContainer(action.container_id);
-  if (container?.capacity_ml) {
-    parts.push(container.name);
+  if (mode === 'container') {
+    quickActionForm.value.volume_ml = '';
+    quickActionForm.value.container_id = enabledContainers.value[0]?.id ?? null;
+    clearFieldError(quickActionErrors, 'volume_ml');
+    return;
   }
 
-  return parts.join(' · ');
+  const selectedCapacity = quickActionSelectedContainer.value?.capacity_ml ?? null;
+  quickActionForm.value.container_id = null;
+  if (quickActionVolumeText.value.trim() === '') {
+    quickActionForm.value.volume_ml = selectedCapacity ? String(selectedCapacity) : (quickActionAllowsBlankVolume.value ? '' : '250');
+  }
+  clearFieldError(quickActionErrors, 'container_id');
+}
+
+function quickActionSubtitle(action: QuickAction) {
+  const container = findContainer(action.container_id);
+  if (container?.capacity_ml) {
+    return `${container.name} (${formatVolume(container.capacity_ml)})`;
+  }
+
+  if (action.volume_ml) {
+    return formatVolume(action.volume_ml);
+  }
+
+  return 'Custom amount';
 }
 
 function eventMeta(event: IntakeEvent) {
@@ -1280,7 +1333,7 @@ async function refreshStats() {
 }
 
 async function logAction(action: QuickAction) {
-  if (!action.volume_ml) {
+  if (!action.volume_ml && !action.container_id) {
     customOpen.value = true;
     customDrinkTypeId.value = action.drink_type_id ?? defaultDrinkTypeId.value;
     customContainerId.value = action.container_id ?? null;
@@ -1572,15 +1625,18 @@ async function saveQuickAction() {
 
   const editingId = quickActionForm.value.id;
   const volumeText = quickActionVolumeText.value.trim();
-  const volumeMl = volumeText === '' ? null : parseOptionalMl(quickActionForm.value.volume_ml);
+  const volumeMl = quickActionUsesContainer.value
+    ? null
+    : (volumeText === '' ? null : parseOptionalMl(quickActionForm.value.volume_ml));
+  const containerId = quickActionUsesContainer.value ? (quickActionForm.value.container_id || null) : null;
 
   const success = await runMutation(editingId ? 'update-quick-action' : 'create-quick-action', async () => {
     const payload = {
       label: quickActionForm.value.label.trim(),
       volume_ml: volumeMl,
       drink_type_id: quickActionForm.value.drink_type_id,
-      container_id: quickActionForm.value.container_id || null,
-      icon: suggestQuickActionIcon(quickActionForm.value.label.trim(), volumeMl),
+      container_id: containerId,
+      icon: suggestQuickActionIcon(quickActionForm.value.label.trim(), volumeMl ?? quickActionSelectedContainer.value?.capacity_ml ?? null),
       color: suggestQuickActionColor(quickActionForm.value.drink_type_id),
       is_enabled: quickActionForm.value.is_enabled,
       sort_order: editingId
@@ -2523,8 +2579,12 @@ onBeforeUnmount(() => {
                 >
                 <p v-if="quickActionErrors.label" class="mt-1 text-sm font-medium text-rose-700 dark:text-rose-300">{{ quickActionErrors.label }}</p>
               </label>
+              <div class="grid grid-cols-2 gap-2 rounded-lg bg-slate-50 p-2 text-xs font-semibold sm:text-sm dark:bg-slate-800">
+                <button class="tap rounded-lg px-3 py-2" :class="quickActionUsesDirectVolume ? 'bg-water text-white' : 'bg-white text-slate-700 dark:bg-slate-900 dark:text-slate-200'" type="button" :disabled="isSaving" @click="setQuickActionInputMode('volume')">Direct</button>
+                <button class="tap rounded-lg px-3 py-2" :class="quickActionUsesContainer ? 'bg-water text-white' : 'bg-white text-slate-700 dark:bg-slate-900 dark:text-slate-200'" type="button" :disabled="isSaving" @click="setQuickActionInputMode('container')">Container</button>
+              </div>
               <div class="grid grid-cols-2 gap-3">
-                <label class="block">
+                <label v-if="quickActionUsesDirectVolume" class="block">
                   <span class="mb-1 block text-sm font-semibold text-slate-600 dark:text-slate-300">Volume</span>
                   <input
                     ref="quickActionVolumeInput"
@@ -2536,7 +2596,6 @@ onBeforeUnmount(() => {
                     type="text"
                     inputmode="numeric"
                     pattern="[0-9]*"
-                    placeholder="Leave blank for custom"
                     @blur="validateQuickActionVolumeField"
                   >
                   <p v-if="quickActionErrors.volume_ml" class="mt-1 text-sm font-medium text-rose-700 dark:text-rose-300">{{ quickActionErrors.volume_ml }}</p>
@@ -2555,19 +2614,26 @@ onBeforeUnmount(() => {
                   <p v-if="quickActionErrors.drink_type_id" class="mt-1 text-sm font-medium text-rose-700 dark:text-rose-300">{{ quickActionErrors.drink_type_id }}</p>
                 </label>
               </div>
-              <label class="block">
+              <label v-if="quickActionUsesContainer" class="block">
                 <span class="mb-1 block text-sm font-semibold text-slate-600 dark:text-slate-300">Container</span>
-                <select v-model.number="quickActionForm.container_id" class="tap w-full rounded-lg border border-slate-300 bg-white px-3 dark:border-slate-700 dark:bg-slate-950" :disabled="isSaving">
-                  <option :value="null">No container</option>
+                <select ref="quickActionContainerInput" v-model.number="quickActionForm.container_id" class="tap w-full rounded-lg border bg-white px-3 dark:bg-slate-950" :class="quickActionErrors.container_id ? 'border-rose-400 dark:border-rose-700' : 'border-slate-300 dark:border-slate-700'" :disabled="isSaving || enabledContainers.length === 0">
+                  <option :value="null">Choose container</option>
                   <option v-for="container in enabledContainers" :key="container.id" :value="container.id">{{ container.name }} · {{ container.capacity_ml }} ml</option>
                 </select>
+                <p v-if="quickActionErrors.container_id" class="mt-1 text-sm font-medium text-rose-700 dark:text-rose-300">{{ quickActionErrors.container_id }}</p>
               </label>
+              <p v-if="quickActionUsesContainer && enabledContainers.length === 0" class="rounded-lg bg-slate-50 px-3 py-3 text-sm font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+                Add a container first to use Container mode.
+              </p>
               <label class="flex items-center gap-3 rounded-lg bg-slate-50 px-3 py-3 text-sm font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
                 <input v-model="quickActionForm.is_enabled" :disabled="isSaving" class="h-4 w-4" type="checkbox">
                 Enabled
               </label>
               <p v-if="quickActionForm.drink_type_id && quickActionFormVolume !== null" class="text-sm font-medium text-slate-500 dark:text-slate-400">
                 {{ quickActionHydrationPreview }}
+              </p>
+              <p v-else-if="quickActionUsesContainer && !quickActionForm.container_id" class="text-sm font-medium text-slate-500 dark:text-slate-400">
+                Pick container to preview derived volume.
               </p>
               <p v-if="drinkTypesMissing" class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100">
                 No drink types found. Add Water, Tea, Coffee, or Sports drink first.

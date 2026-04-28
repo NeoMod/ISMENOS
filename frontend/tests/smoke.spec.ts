@@ -729,6 +729,10 @@ test('quick action created in settings can be used on today screen', async ({ pa
   await expect(quickActionsCard.getByLabel('Name')).toBeFocused();
   await expect(quickActionsCard.getByText('Create new action')).toBeVisible();
   await expect(quickActionsCard.getByText('Existing actions')).toBeVisible();
+  await expect(quickActionsCard.getByRole('button', { name: 'Direct' })).toBeVisible();
+  await expect(quickActionsCard.getByRole('button', { name: 'Container' })).toBeVisible();
+  await expect(quickActionsCard.getByLabel('Volume')).toBeVisible();
+  await expect(quickActionsCard.getByLabel('Container')).toHaveCount(0);
   await quickActionsCard.getByLabel('Name').fill('Espresso');
   await quickActionsCard.getByLabel('Volume').fill('245');
   await quickActionsCard.getByLabel('Drink type').selectOption('2');
@@ -756,6 +760,69 @@ test('quick action created in settings can be used on today screen', async ({ pa
 
   expect(usedQuickActionId).toBe(5);
   await expect(page.getByText('Espresso logged.')).toBeVisible();
+});
+
+test('quick action container mode enforces exclusive payload and preview', async ({ page }) => {
+  let quickActions = [
+    { id: 1, label: 'Sip', volume_ml: 100, drink_type_id: 1, container_id: null, icon: 'sip', color: '#1479f2', is_enabled: 1, sort_order: 10 },
+    { id: 4, label: 'Custom', volume_ml: null, drink_type_id: 1, container_id: null, icon: 'plus', color: '#334155', is_enabled: 1, sort_order: 40 },
+  ];
+  let createdPayload: Record<string, unknown> | null = null;
+
+  await mockApi(page, (method, path) => {
+    if (path === '/api/quick-actions' && method === 'GET') {
+      return apiOk({ items: quickActions });
+    }
+
+    return defaultApiResponse(method, path);
+  });
+
+  await page.route('**/api/quick-actions', async (route) => {
+    if (route.request().method() !== 'POST') {
+      await route.fallback();
+      return;
+    }
+
+    createdPayload = JSON.parse(route.request().postData() ?? '{}');
+    quickActions = [
+      ...quickActions,
+      {
+        id: 7,
+        label: 'Bottle',
+        volume_ml: null,
+        drink_type_id: 1,
+        container_id: 1,
+        icon: 'bottle',
+        color: '#1479f2',
+        is_enabled: 1,
+        sort_order: 50,
+      },
+    ];
+
+    await fulfillJson(route, apiOk({ item: quickActions[quickActions.length - 1] }, 201));
+  });
+
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await page.getByRole('button', { name: 'New action' }).click();
+  const quickActionsCard = settingsSection(page, 'Quick Actions');
+
+  await quickActionsCard.getByLabel('Name').fill('Bottle');
+  await quickActionsCard.getByRole('button', { name: 'Container' }).click();
+  await expect(quickActionsCard.getByLabel('Volume')).toHaveCount(0);
+  await expect(quickActionsCard.getByLabel('Container')).toBeVisible();
+  await quickActionsCard.getByLabel('Drink type').selectOption('1');
+  await quickActionsCard.getByLabel('Container').selectOption('1');
+  await expect(quickActionsCard.getByText('1.00x hydration · 250 ml effective')).toBeVisible();
+  await quickActionsCard.getByRole('button', { name: 'Create' }).click();
+
+  expect(createdPayload).toMatchObject({
+    label: 'Bottle',
+    volume_ml: null,
+    container_id: 1,
+  });
+  await expect(page.getByText('Quick action created.')).toBeVisible();
+  await expect(quickActionsCard.getByText('Glass (250 ml)')).toBeVisible();
 });
 
 test('container management supports create edit delete flow', async ({ page }) => {
