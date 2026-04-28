@@ -22,7 +22,6 @@ import {
 } from 'lucide-vue-next';
 import { api, toApiError, type Container, type DrinkType, type IntakeEvent, type NfcTag, type NotificationRule, type NotificationTarget, type Profile, type PushConfig, type PushSubscriptionItem, type QuickAction, type StatsPayload } from './api';
 import ToastStack from './components/ToastStack.vue';
-import WeeklyChart from './components/WeeklyChart.vue';
 
 type Tab = 'today' | 'history' | 'stats' | 'settings';
 type PushPermissionState = NotificationPermission | 'unsupported';
@@ -235,6 +234,21 @@ const pushAccountNotice = computed(() => {
 
   return '';
 });
+const weeklyAverageMl = computed(() => Math.round(weekly.value.totals.effective_volume_ml / Math.max(weekly.value.days.length, 1)));
+const weeklyDays = computed(() => weekly.value.days.map((day) => {
+  const target = Math.max(day.target_ml || profile.value.daily_target_ml || 1, 1);
+  const effective = Math.max(day.effective_volume_ml || day.volume_ml || 0, 0);
+  const percent = Math.max(Math.round((effective / target) * 100), 0);
+
+  return {
+    ...day,
+    label: dayLabel(day.date),
+    effective,
+    target,
+    percent,
+    barPercent: Math.min(percent, 100),
+  };
+}));
 const activeTitle = computed(() => {
   switch (activeTab.value) {
     case 'history':
@@ -904,9 +918,34 @@ function hydrationFactorLabel(value: string | number | null | undefined) {
   return `${hydrationFactorValue(value).toFixed(2)}x hydration`;
 }
 
+function hydrationBadgeClass(value: string | number | null | undefined) {
+  const factor = hydrationFactorValue(value);
+  if (factor > 1) {
+    return 'bg-emerald-100 text-emerald-700 ring-1 ring-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-200 dark:ring-emerald-900/80';
+  }
+
+  if (factor < 1) {
+    return 'bg-amber-100 text-amber-700 ring-1 ring-amber-200 dark:bg-amber-950/60 dark:text-amber-200 dark:ring-amber-900/80';
+  }
+
+  return 'bg-cyan-100 text-cyan-700 ring-1 ring-cyan-200 dark:bg-cyan-950/60 dark:text-cyan-200 dark:ring-cyan-900/80';
+}
+
 function effectiveVolumeLabel(volumeMl: number, factor: number) {
   const effectiveMl = Math.round(Math.max(volumeMl, 0) * factor);
   return `${formatVolume(effectiveMl)} effective`;
+}
+
+function isBuiltInCustomQuickAction(action: QuickAction) {
+  // TODO: switch to backend-provided immutable flag when quick actions expose one.
+  return action.label.trim().toLowerCase() === 'custom'
+    && action.volume_ml === null
+    && (action.icon ?? '').trim().toLowerCase() === 'plus';
+}
+
+function openNewQuickActionForm() {
+  resetQuickActionForm();
+  openSettingsPanel(quickActionsDetails, quickActionNameInput);
 }
 
 function quickActionSubtitle(action: QuickAction) {
@@ -1692,6 +1731,11 @@ async function deleteDrinkType(drink: DrinkType) {
 }
 
 async function deleteQuickAction(action: QuickAction) {
+  if (isBuiltInCustomQuickAction(action)) {
+    showToast('info', 'Built-in Custom action cannot be deleted.');
+    return;
+  }
+
   if (!window.confirm(`Delete quick action "${action.label}"?`)) {
     return;
   }
@@ -2034,15 +2078,39 @@ onBeforeUnmount(() => {
         <section v-show="activeTab === 'stats'" class="space-y-4 pb-2">
           <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-calm dark:border-slate-800 dark:bg-slate-900">
             <div class="mb-2">
-              <h2 class="text-lg font-extrabold">Weekly</h2>
-              <p class="text-sm font-medium text-slate-500 dark:text-slate-400">your last 7 days, in a cup.</p>
+              <h2 class="text-lg font-extrabold">Last 7 days</h2>
+              <p class="text-sm font-medium text-slate-500 dark:text-slate-400">Each bar shows progress toward your daily target.</p>
             </div>
-            <WeeklyChart :days="weekly.days" :dark="isDark" />
+            <div class="space-y-3">
+              <div
+                v-for="day in weeklyDays"
+                :key="day.date"
+                class="rounded-2xl border border-slate-200/80 bg-slate-50/90 p-3 dark:border-slate-800 dark:bg-slate-950/60"
+              >
+                <div class="flex items-start justify-between gap-3">
+                  <div class="min-w-0">
+                    <p class="font-bold">{{ day.label }}</p>
+                    <p class="text-sm font-medium text-slate-500 dark:text-slate-400">{{ formatVolume(day.effective) }} of {{ formatVolume(day.target) }}</p>
+                  </div>
+                  <span class="shrink-0 rounded-full bg-slate-900 px-2.5 py-1 text-xs font-bold text-white dark:bg-slate-100 dark:text-slate-900">{{ day.percent }}%</span>
+                </div>
+                <div class="mt-3 h-3 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+                  <div
+                    class="h-full rounded-full bg-gradient-to-r from-cyan-500 via-sky-500 to-emerald-500 transition-all duration-500"
+                    :style="{ width: `${day.barPercent}%` }"
+                  />
+                </div>
+                <div class="mt-2 flex items-center justify-between text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">
+                  <span>{{ day.event_count }} events</span>
+                  <span>{{ day.percent > 100 ? `${day.percent - 100}% over` : `${Math.max(100 - day.percent, 0)}% left` }}</span>
+                </div>
+              </div>
+            </div>
           </div>
           <div class="grid grid-cols-2 gap-3">
             <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-calm dark:border-slate-800 dark:bg-slate-900">
               <p class="text-sm font-semibold text-slate-500 dark:text-slate-400">Average</p>
-              <p class="mt-2 text-2xl font-extrabold">{{ formatVolume(Math.round(weekly.totals.effective_volume_ml / Math.max(weekly.days.length, 1))) }}</p>
+              <p class="mt-2 text-2xl font-extrabold">{{ formatVolume(weeklyAverageMl) }}</p>
             </div>
             <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-calm dark:border-slate-800 dark:bg-slate-900">
               <p class="text-sm font-semibold text-slate-500 dark:text-slate-400">Completion</p>
@@ -2388,11 +2456,14 @@ onBeforeUnmount(() => {
                 <p class="text-sm font-medium text-slate-500 dark:text-slate-400">Shortcuts for Today screen and NFC pairing.</p>
               </div>
               <div class="flex items-center gap-2">
-                <button class="tap rounded-lg border border-slate-300 px-3 py-2 text-sm font-bold dark:border-slate-700" type="button" :disabled="isSaving" @click.prevent="resetQuickActionForm">New action</button>
+                <button class="tap rounded-lg border border-slate-300 px-3 py-2 text-sm font-bold dark:border-slate-700" type="button" :disabled="isSaving" @click.prevent="openNewQuickActionForm">New action</button>
                 <ChevronRight class="h-5 w-5 text-slate-400 transition group-open:rotate-90" />
               </div>
             </summary>
             <div class="mt-4">
+            <div class="mb-4">
+              <h3 class="text-sm font-black uppercase tracking-[0.18em] text-slate-400 dark:text-slate-500">Create new action</h3>
+            </div>
             <form class="space-y-3" @submit.prevent="saveQuickAction">
               <label class="block">
                 <span class="mb-1 block text-sm font-semibold text-slate-600 dark:text-slate-300">Name</span>
@@ -2465,6 +2536,7 @@ onBeforeUnmount(() => {
               </div>
             </form>
             <div class="mt-4 space-y-2">
+              <h3 class="text-sm font-black uppercase tracking-[0.18em] text-slate-400 dark:text-slate-500">Existing actions</h3>
               <div v-if="quickActionsSorted.length === 0" class="rounded-lg bg-slate-50 px-3 py-4 text-sm font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400">
                 No quick actions yet.
               </div>
@@ -2473,11 +2545,14 @@ onBeforeUnmount(() => {
                   <div class="min-w-0">
                     <p class="font-bold">{{ action.label }}</p>
                     <p class="truncate text-sm text-slate-500 dark:text-slate-400">{{ quickActionSubtitle(action) }}</p>
-                    <p class="mt-1 text-xs font-semibold" :class="flagValue(action.is_enabled) ? 'text-water' : 'text-slate-500 dark:text-slate-400'">{{ flagValue(action.is_enabled) ? 'Enabled' : 'Disabled' }}</p>
+                    <div class="mt-1 flex flex-wrap items-center gap-2">
+                      <p class="text-xs font-semibold" :class="flagValue(action.is_enabled) ? 'text-water' : 'text-slate-500 dark:text-slate-400'">{{ flagValue(action.is_enabled) ? 'Enabled' : 'Disabled' }}</p>
+                      <span v-if="isBuiltInCustomQuickAction(action)" class="rounded-full bg-slate-200 px-2 py-0.5 text-[11px] font-bold text-slate-700 dark:bg-slate-700 dark:text-slate-200">Built-in</span>
+                    </div>
                   </div>
                   <div class="flex items-center gap-2">
-                    <button class="tap rounded-lg border border-slate-300 px-3 py-2 text-sm font-bold dark:border-slate-700" type="button" :disabled="isSaving" @click="editQuickAction(action)">Edit</button>
-                    <button class="tap flex items-center gap-2 rounded-lg border border-rose-300 px-3 py-2 text-sm font-bold text-rose-700 dark:border-rose-800 dark:text-rose-300" type="button" :disabled="isSaving" @click="deleteQuickAction(action)">
+                    <button class="tap inline-flex min-w-[84px] items-center justify-center rounded-lg border border-slate-300 px-3 py-2 text-sm font-bold dark:border-slate-700" type="button" :disabled="isSaving" @click="editQuickAction(action)">Edit</button>
+                    <button v-if="!isBuiltInCustomQuickAction(action)" class="tap inline-flex min-w-[84px] items-center justify-center gap-2 rounded-lg border border-rose-300 px-3 py-2 text-sm font-bold text-rose-700 dark:border-rose-800 dark:text-rose-300" type="button" :disabled="isSaving" @click="deleteQuickAction(action)">
                       <Trash2 class="h-4 w-4" />
                       Delete
                     </button>
@@ -2669,13 +2744,19 @@ onBeforeUnmount(() => {
                   <div class="min-w-0 flex-1">
                     <span class="block truncate font-bold">{{ drink.name }}</span>
                     <div class="mt-2 flex flex-wrap items-center gap-2">
-                      <span class="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold" :class="hydrationFactorValue(drink.hydration_factor) === 1 ? 'bg-sky-100 text-sky-700 dark:bg-sky-950/60 dark:text-sky-200' : 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-200'">
+                      <span class="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold" :class="hydrationBadgeClass(drink.hydration_factor)">
                         <Droplet class="h-3.5 w-3.5" />
                         {{ hydrationFactorValue(drink.hydration_factor).toFixed(2) }}x
                       </span>
                       <span v-if="flagValue(drink.is_default)" class="inline-flex items-center rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-bold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-200">Default</span>
-                      <span class="inline-flex items-center rounded-full bg-slate-200 px-2.5 py-1 text-xs font-bold text-slate-600 dark:bg-slate-700 dark:text-slate-200">Custom</span>
-                      <span class="inline-flex items-center rounded-full bg-slate-200 px-2.5 py-1 text-xs font-bold text-slate-600 dark:bg-slate-700 dark:text-slate-200">Quick</span>
+                      <span class="inline-flex items-center gap-1 rounded-full bg-cyan-100 px-2.5 py-1 text-xs font-bold text-cyan-700 dark:bg-cyan-950/60 dark:text-cyan-200">
+                        <CupSoda class="h-3.5 w-3.5" />
+                        Custom
+                      </span>
+                      <span class="inline-flex items-center gap-1 rounded-full bg-violet-100 px-2.5 py-1 text-xs font-bold text-violet-700 dark:bg-violet-950/60 dark:text-violet-200">
+                        <BarChart3 class="h-3.5 w-3.5" />
+                        Quick
+                      </span>
                     </div>
                   </div>
                   <div class="flex shrink-0 items-center gap-2">

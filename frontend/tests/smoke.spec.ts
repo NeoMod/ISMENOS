@@ -63,7 +63,7 @@ function defaultApiResponse(method: string, path: string): MockEnvelope {
     });
   }
 
-  if (path === '/api/today' || path === '/api/history' || path === '/api/stats/weekly') {
+  if (path === '/api/today' || path === '/api/history') {
     const today = {
       profile: {
         id: 1,
@@ -127,6 +127,40 @@ function defaultApiResponse(method: string, path: string): MockEnvelope {
     return apiOk(today);
   }
 
+  if (path === '/api/stats/weekly') {
+    return apiOk({
+      profile: {
+        id: 1,
+        display_name: 'Ismenos User',
+        timezone: 'UTC',
+        daily_target_ml: 2000,
+        preferred_unit: 'ml',
+        theme: 'system',
+      },
+      range: {
+        start_date: '2026-04-20',
+        end_date: '2026-04-26',
+        timezone: 'UTC',
+      },
+      totals: {
+        volume_ml: 11850,
+        effective_volume_ml: 11520,
+        target_ml: 14000,
+        percent: 82,
+      },
+      days: [
+        { date: '2026-04-20', target_ml: 2000, volume_ml: 1600, effective_volume_ml: 1600, percent: 80, event_count: 4 },
+        { date: '2026-04-21', target_ml: 2000, volume_ml: 2100, effective_volume_ml: 2100, percent: 105, event_count: 5 },
+        { date: '2026-04-22', target_ml: 2000, volume_ml: 1750, effective_volume_ml: 1680, percent: 84, event_count: 4 },
+        { date: '2026-04-23', target_ml: 2000, volume_ml: 2300, effective_volume_ml: 2300, percent: 115, event_count: 6 },
+        { date: '2026-04-24', target_ml: 2000, volume_ml: 1400, effective_volume_ml: 1400, percent: 70, event_count: 3 },
+        { date: '2026-04-25', target_ml: 2000, volume_ml: 1200, effective_volume_ml: 1200, percent: 60, event_count: 3 },
+        { date: '2026-04-26', target_ml: 2000, volume_ml: 1500, effective_volume_ml: 1240, percent: 62, event_count: 4 },
+      ],
+      events: [],
+    });
+  }
+
   if (path === '/api/quick-actions') {
     return apiOk({
       items: [
@@ -145,6 +179,7 @@ function defaultApiResponse(method: string, path: string): MockEnvelope {
         { id: 2, name: 'Coffee', hydration_factor: 0.8, color: '#92400e', is_default: 0 },
         { id: 3, name: 'Tea', hydration_factor: 0.9, color: '#16a34a', is_default: 0 },
         { id: 4, name: 'Sports drink', hydration_factor: 1, color: '#ea580c', is_default: 0 },
+        { id: 5, name: 'Electrolyte', hydration_factor: 1.1, color: '#059669', is_default: 0 },
       ],
     });
   }
@@ -415,7 +450,11 @@ test('mobile stats keeps bottom nav visible', async ({ page }) => {
 
   expect(box).not.toBeNull();
   expect((box?.y ?? 1000) + (box?.height ?? 0)).toBeLessThanOrEqual(844);
-  await expect(page.getByRole('heading', { name: 'Weekly' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Last 7 days' })).toBeVisible();
+  await expect(page.getByText(/1,600 ml of 2,000 ml|1600 ml of 2000 ml/)).toBeVisible();
+  await expect(page.getByText('105%')).toBeVisible();
+  await expect(page.getByText('Average')).toBeVisible();
+  await expect(page.getByText('Completion')).toBeVisible();
 });
 
 test('settings sections collapse by default except profile', async ({ page }) => {
@@ -593,8 +632,13 @@ test('quick action created in settings can be used on today screen', async ({ pa
 
   await page.goto('/');
   await page.getByRole('button', { name: 'Settings' }).click();
-  const quickActionsCard = await openSettingsSection(page, 'Quick Actions');
+  await page.getByRole('button', { name: 'New action' }).click();
+  const quickActionsCard = settingsSection(page, 'Quick Actions');
+  await expect(quickActionsCard).toHaveAttribute('open', '');
   await quickActionsCard.getByRole('heading', { name: 'Quick Actions' }).scrollIntoViewIfNeeded();
+  await expect(quickActionsCard.getByLabel('Name')).toBeFocused();
+  await expect(quickActionsCard.getByText('Create new action')).toBeVisible();
+  await expect(quickActionsCard.getByText('Existing actions')).toBeVisible();
   await quickActionsCard.getByLabel('Name').fill('Espresso');
   await quickActionsCard.getByLabel('Volume').fill('245');
   await quickActionsCard.getByLabel('Drink type').selectOption('2');
@@ -613,6 +657,9 @@ test('quick action created in settings can be used on today screen', async ({ pa
   await expect(quickActionsCard.getByText('0.90x hydration · 221 ml effective')).toBeVisible();
   await quickActionsCard.getByLabel('Drink type').selectOption('2');
   await expect(quickActionsCard.getByText('0.80x hydration · 196 ml effective')).toBeVisible();
+  const customRow = quickActionsCard.locator('div.rounded-xl', { hasText: 'Custom' }).first();
+  await expect(customRow.getByText('Built-in')).toBeVisible();
+  await expect(customRow.getByRole('button', { name: 'Delete' })).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Today' }).click();
   await page.getByRole('button', { name: /Espresso/i }).click();
@@ -747,6 +794,7 @@ test('drink type management supports create edit delete flow', async ({ page }) 
   let drinkTypes = [
     { id: 1, name: 'Water', hydration_factor: 1, color: '#1479f2', is_default: 1 },
     { id: 2, name: 'Coffee', hydration_factor: 0.8, color: '#92400e', is_default: 0 },
+    { id: 5, name: 'Electrolyte', hydration_factor: 1.1, color: '#059669', is_default: 0 },
   ];
 
   await mockApi(page, (method, path) => {
@@ -783,7 +831,10 @@ test('drink type management supports create edit delete flow', async ({ page }) 
   await drinkTypesCard.getByRole('button', { name: 'Create' }).click();
   await expect(page.getByText('Drink type created.')).toBeVisible();
   await expect(drinkTypesCard.getByText('Juice')).toBeVisible();
-  await expect(drinkTypesCard.getByText('0.91x')).toBeVisible();
+  const juiceFactorBadge = drinkTypesCard.locator('span', { hasText: '0.91x' }).last();
+  await expect(juiceFactorBadge).toBeVisible();
+  await expect(juiceFactorBadge).toHaveClass(/amber/);
+  await expect(drinkTypesCard.locator('span', { hasText: '1.10x' }).first()).toHaveClass(/emerald/);
   await expect(drinkTypesCard.getByText('Custom')).toBeVisible();
   await expect(drinkTypesCard.getByText('Quick')).toBeVisible();
   await expect(drinkTypesCard.getByRole('button', { name: 'Edit' }).last()).toBeVisible();
