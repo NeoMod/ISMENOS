@@ -36,6 +36,32 @@ function apiError(status: number, code: string, message: string): MockEnvelope {
   };
 }
 
+function emptyStatsPayload(date = '2026-04-26') {
+  return {
+    profile: {
+      id: 1,
+      display_name: 'Ismenos User',
+      timezone: 'UTC',
+      daily_target_ml: 2000,
+      preferred_unit: 'ml',
+      theme: 'system',
+    },
+    range: {
+      start_date: date,
+      end_date: date,
+      timezone: 'UTC',
+    },
+    totals: {
+      volume_ml: 0,
+      effective_volume_ml: 0,
+      target_ml: 2000,
+      percent: 0,
+    },
+    days: [],
+    events: [],
+  };
+}
+
 function defaultApiResponse(method: string, path: string): MockEnvelope {
   if (path === '/api/me' && method === 'GET') {
     return apiOk({
@@ -428,6 +454,70 @@ test('app loads and today page visible', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Glass' })).toBeVisible();
   await expect(page.getByText('Daily progress')).toHaveCount(0);
   await expect(page.getByText(/of 2,000 ml|of 2000 ml/)).toBeVisible();
+});
+
+test('loading state shows no demo values and empty api resolves to zero state', async ({ page }) => {
+  await page.route('**/api/**', async (route) => {
+    const url = new URL(route.request().url());
+    const path = url.pathname;
+    const method = route.request().method();
+
+    await new Promise((resolve) => setTimeout(resolve, 150));
+
+    if (path === '/api/me' && method === 'GET') {
+      await fulfillJson(route, apiOk({
+        profile: {
+          id: 1,
+          display_name: 'Empty User',
+          timezone: 'UTC',
+          daily_target_ml: 2000,
+          preferred_unit: 'ml',
+          theme: 'system',
+        },
+      }));
+      return;
+    }
+
+    if ((path === '/api/today' || path === '/api/history' || path === '/api/stats/weekly') && method === 'GET') {
+      await fulfillJson(route, apiOk(emptyStatsPayload()));
+      return;
+    }
+
+    if (path === '/api/quick-actions' && method === 'GET') {
+      await fulfillJson(route, apiOk({ items: [] }));
+      return;
+    }
+
+    if (path === '/api/drink-types' && method === 'GET') {
+      await fulfillJson(route, apiOk({ items: [] }));
+      return;
+    }
+
+    if (path === '/api/containers' && method === 'GET') {
+      await fulfillJson(route, apiOk({ items: [] }));
+      return;
+    }
+
+    if (path === '/api/nfc-tags' && method === 'GET') {
+      await fulfillJson(route, apiOk({ items: [] }));
+      return;
+    }
+
+    await fulfillJson(route, defaultApiResponse(method, path));
+  });
+
+  await page.goto('/');
+  await expect(page.getByText('Loading dashboard…')).toBeVisible();
+  await expect(page.getByText('900 ml')).toHaveCount(0);
+  await expect(page.getByText('2,400 ml')).toHaveCount(0);
+
+  await expect(page.getByText(/0% of 2,000 ml|0% of 2000 ml/)).toBeVisible();
+  await expect(page.getByText('No events yet')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Stats' }).click();
+  await expect(page.getByRole('heading', { name: 'Last 7 days' })).toBeVisible();
+  await expect(page.getByText(/1,600 ml of 2,000 ml|1600 ml of 2000 ml/)).toHaveCount(0);
+  await expect(page.getByText('0 ml')).toBeVisible();
 });
 
 test('history page visible', async ({ page }) => {

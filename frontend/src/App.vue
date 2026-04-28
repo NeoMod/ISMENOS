@@ -45,17 +45,17 @@ let nextToastId = 0;
 
 const profile = ref<Profile>({
   id: 1,
-  display_name: 'Ismenos User',
+  display_name: '',
   timezone: 'UTC',
   daily_target_ml: 2000,
   preferred_unit: 'ml',
   theme: 'system',
 });
 
-const today = ref<StatsPayload>(demoStats());
-const history = ref<StatsPayload>(demoStats());
+const today = ref<StatsPayload>(emptyStats());
+const history = ref<StatsPayload>(emptyStats());
 const historyRangeDays = ref(DEFAULT_HISTORY_RANGE_DAYS);
-const weekly = ref<StatsPayload>(demoStats());
+const weekly = ref<StatsPayload>(emptyStats());
 const quickActions = ref<QuickAction[]>([
   { id: 1, label: 'Sip', volume_ml: 100, drink_type_id: 1, container_id: null, icon: 'sip', color: '#1479f2', is_enabled: 1, sort_order: 10 },
   { id: 2, label: 'Glass', volume_ml: 250, drink_type_id: 1, container_id: null, icon: 'glass-water', color: '#14a673', is_enabled: 1, sort_order: 20 },
@@ -1048,32 +1048,15 @@ function pregMatch(value: string, pattern: string): boolean {
   return new RegExp(pattern).test(value);
 }
 
-function demoStats(): StatsPayload {
-  const now = new Date();
-  const days = Array.from({ length: 7 }, (_, index) => {
-    const date = new Date(now);
-    date.setDate(now.getDate() - (6 - index));
-    const intake = [1400, 1900, 2200, 1600, 2400, 1750, 900][index];
-    return {
-      date: date.toISOString().slice(0, 10),
-      target_ml: 2000,
-      volume_ml: intake,
-      effective_volume_ml: intake,
-      percent: Math.round((intake / 2000) * 100),
-      event_count: 4,
-    };
-  });
+function emptyStats(): StatsPayload {
+  const todayDate = isoDate(new Date());
 
   return {
     profile: profile.value,
-    range: { start_date: days[0].date, end_date: days[6].date, timezone: 'UTC' },
-    totals: { volume_ml: days[6].volume_ml, effective_volume_ml: days[6].effective_volume_ml, target_ml: 2000, percent: days[6].percent },
-    days,
-    events: [
-      { id: 3, event_time: new Date().toISOString(), volume_ml: 250, effective_volume_ml: 250, drink_type_id: 1, drink_type_name: 'Water', hydration_factor: 1, source: 'manual', quick_action_label: 'Glass' },
-      { id: 2, event_time: new Date(Date.now() - 3600_000).toISOString(), volume_ml: 500, effective_volume_ml: 500, drink_type_id: 1, drink_type_name: 'Water', hydration_factor: 1, source: 'nfc', quick_action_label: 'Bottle' },
-      { id: 1, event_time: new Date(Date.now() - 7200_000).toISOString(), volume_ml: 100, effective_volume_ml: 100, drink_type_id: 1, drink_type_name: 'Water', hydration_factor: 1, source: 'quick_action', quick_action_label: 'Sip' },
-    ],
+    range: { start_date: todayDate, end_date: todayDate, timezone: profile.value.timezone || 'UTC' },
+    totals: { volume_ml: 0, effective_volume_ml: 0, target_ml: profile.value.daily_target_ml || 2000, percent: 0 },
+    days: [],
+    events: [],
   };
 }
 
@@ -1891,7 +1874,8 @@ onBeforeUnmount(() => {
           <div>
             <p class="text-sm font-semibold uppercase tracking-normal text-water">ISMENOS</p>
             <h1 class="mt-1 text-2xl font-extrabold tracking-normal">{{ activeTitle }}</h1>
-            <p class="mt-1 text-sm font-medium text-slate-500 dark:text-slate-400">{{ profile.display_name }}</p>
+            <div v-if="loading" class="mt-2 h-4 w-24 animate-pulse rounded-full bg-slate-200 dark:bg-slate-800" />
+            <p v-else class="mt-1 text-sm font-medium text-slate-500 dark:text-slate-400">{{ profile.display_name || 'Account' }}</p>
           </div>
           <div class="flex items-center gap-2">
             <button
@@ -1919,6 +1903,36 @@ onBeforeUnmount(() => {
         </div>
 
         <section v-show="activeTab === 'today'" class="space-y-4 pb-2">
+          <template v-if="loading">
+            <div class="rounded-[28px] border border-slate-200 bg-white p-5 shadow-calm dark:border-slate-800 dark:bg-slate-900" role="status">
+              <p class="text-sm font-semibold text-slate-500 dark:text-slate-400">Loading dashboard…</p>
+              <div class="mt-4 grid gap-4 sm:grid-cols-[minmax(0,240px),1fr]">
+                <div class="h-[212px] animate-pulse rounded-[26px] bg-slate-100 dark:bg-slate-800" />
+                <div class="space-y-3">
+                  <div class="grid grid-cols-2 gap-3">
+                    <div class="h-20 animate-pulse rounded-2xl bg-slate-100 dark:bg-slate-800" />
+                    <div class="h-20 animate-pulse rounded-2xl bg-slate-100 dark:bg-slate-800" />
+                  </div>
+                  <div class="h-12 animate-pulse rounded-2xl bg-slate-100 dark:bg-slate-800" />
+                </div>
+              </div>
+            </div>
+            <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-calm dark:border-slate-800 dark:bg-slate-900">
+              <div class="mb-3 h-5 w-24 animate-pulse rounded-full bg-slate-100 dark:bg-slate-800" />
+              <div class="grid grid-cols-2 gap-3">
+                <div class="h-28 animate-pulse rounded-2xl bg-slate-100 dark:bg-slate-800" />
+                <div class="h-28 animate-pulse rounded-2xl bg-slate-100 dark:bg-slate-800" />
+              </div>
+            </div>
+            <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-calm dark:border-slate-800 dark:bg-slate-900">
+              <div class="mb-3 h-5 w-20 animate-pulse rounded-full bg-slate-100 dark:bg-slate-800" />
+              <div class="space-y-2">
+                <div class="h-16 animate-pulse rounded-xl bg-slate-100 dark:bg-slate-800" />
+                <div class="h-16 animate-pulse rounded-xl bg-slate-100 dark:bg-slate-800" />
+              </div>
+            </div>
+          </template>
+          <template v-else>
           <div class="overflow-hidden rounded-[28px] border border-sky-100 bg-gradient-to-br from-white via-sky-50 to-cyan-100 p-5 shadow-[0_18px_40px_rgba(14,116,144,0.14)] dark:border-slate-800 dark:bg-slate-900 dark:from-slate-900 dark:via-slate-900 dark:to-slate-950 dark:shadow-calm">
             <div class="grid items-center gap-4 sm:grid-cols-[minmax(0,240px),1fr]">
               <div class="water-card relative mx-auto w-full max-w-[240px] rounded-[26px] border border-white/70 bg-white/80 p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_16px_30px_rgba(14,116,144,0.16)] backdrop-blur dark:border-slate-800/90 dark:bg-slate-900/90 dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.04),0_16px_30px_rgba(15,23,42,0.45)]">
@@ -2008,9 +2022,21 @@ onBeforeUnmount(() => {
               </div>
             </div>
           </div>
+          </template>
         </section>
 
         <section v-show="activeTab === 'history'" class="space-y-4 pb-2">
+          <template v-if="loading">
+            <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-calm dark:border-slate-800 dark:bg-slate-900" role="status">
+              <p class="text-sm font-semibold text-slate-500 dark:text-slate-400">Loading history…</p>
+              <div class="mt-4 space-y-3">
+                <div class="h-12 animate-pulse rounded-2xl bg-slate-100 dark:bg-slate-800" />
+                <div class="h-28 animate-pulse rounded-2xl bg-slate-100 dark:bg-slate-800" />
+                <div class="h-28 animate-pulse rounded-2xl bg-slate-100 dark:bg-slate-800" />
+              </div>
+            </div>
+          </template>
+          <template v-else>
           <div class="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-calm dark:border-slate-800 dark:bg-slate-900">
             <div>
               <p class="text-sm font-semibold text-slate-500 dark:text-slate-400">Range</p>
@@ -2052,6 +2078,9 @@ onBeforeUnmount(() => {
                   <div class="h-full rounded bg-water" :style="{ width: `${Math.min(day.percent, 100)}%` }"></div>
                 </div>
               </div>
+              <div v-if="!history.days.length && !historyLoading" class="rounded-xl bg-slate-50 px-3 py-4 text-sm font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+                No history yet.
+              </div>
               <div v-if="historyLoading" class="rounded-lg bg-slate-50 px-3 py-4 text-center text-sm font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400">
                 Loading history…
               </div>
@@ -2073,15 +2102,27 @@ onBeforeUnmount(() => {
               </div>
             </div>
           </div>
+          </template>
         </section>
 
         <section v-show="activeTab === 'stats'" class="space-y-4 pb-2">
+          <template v-if="loading">
+            <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-calm dark:border-slate-800 dark:bg-slate-900" role="status">
+              <p class="text-sm font-semibold text-slate-500 dark:text-slate-400">Loading stats…</p>
+              <div class="mt-4 space-y-3">
+                <div class="h-20 animate-pulse rounded-2xl bg-slate-100 dark:bg-slate-800" />
+                <div class="h-20 animate-pulse rounded-2xl bg-slate-100 dark:bg-slate-800" />
+                <div class="h-20 animate-pulse rounded-2xl bg-slate-100 dark:bg-slate-800" />
+              </div>
+            </div>
+          </template>
+          <template v-else>
           <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-calm dark:border-slate-800 dark:bg-slate-900">
             <div class="mb-2">
               <h2 class="text-lg font-extrabold">Last 7 days</h2>
               <p class="text-sm font-medium text-slate-500 dark:text-slate-400">Each bar shows progress toward your daily target.</p>
             </div>
-            <div class="space-y-3">
+            <div v-if="weeklyDays.length" class="space-y-3">
               <div
                 v-for="day in weeklyDays"
                 :key="day.date"
@@ -2106,6 +2147,9 @@ onBeforeUnmount(() => {
                 </div>
               </div>
             </div>
+            <div v-else class="rounded-2xl bg-slate-50 px-4 py-6 text-sm font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+              No stats yet.
+            </div>
           </div>
           <div class="grid grid-cols-2 gap-3">
             <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-calm dark:border-slate-800 dark:bg-slate-900">
@@ -2117,6 +2161,7 @@ onBeforeUnmount(() => {
               <p class="mt-2 text-2xl font-extrabold">{{ weekly.totals.percent }}%</p>
             </div>
           </div>
+          </template>
         </section>
 
         <section v-show="activeTab === 'settings'" class="space-y-4">
