@@ -411,6 +411,12 @@ async function openSettingsSection(page: Page, name: string): Promise<Locator> {
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     const installMeta = () => {
+      // Init scripts run before <html> exists; appending then throws and the tokens are never set.
+      if (document.documentElement === null) {
+        document.addEventListener('DOMContentLoaded', installMeta, { once: true });
+        return;
+      }
+
       const ensureMeta = (name: string, content: string) => {
         let meta = document.querySelector(`meta[name="${name}"]`) as HTMLMetaElement | null;
         if (meta === null) {
@@ -453,7 +459,7 @@ test('app loads and today page visible', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Glass' })).toBeVisible();
   await expect(page.getByText('Daily progress')).toHaveCount(0);
-  await expect(page.getByText(/of 2,000 ml|of 2000 ml/)).toBeVisible();
+  await expect(page.getByText(/% of 2,000 ml|% of 2000 ml/)).toBeVisible();
 });
 
 test('loading state shows no demo values and empty api resolves to zero state', async ({ page }) => {
@@ -517,16 +523,16 @@ test('loading state shows no demo values and empty api resolves to zero state', 
   await page.getByRole('button', { name: 'Stats' }).click();
   await expect(page.getByRole('heading', { name: 'Last 7 days' })).toBeVisible();
   await expect(page.getByText(/1,600 ml of 2,000 ml|1600 ml of 2000 ml/)).toHaveCount(0);
-  await expect(page.getByText('0 ml')).toBeVisible();
+  await expect(page.getByText('0 ml', { exact: true }).filter({ visible: true }).first()).toBeVisible();
 });
 
 test('history page visible', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'History' }).click();
+  await page.getByRole('navigation').getByRole('button', { name: 'History' }).click();
 
   await expect(page.getByRole('heading', { name: 'Daily' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Events' })).toBeVisible();
-  await expect(page.getByText('Coffee · 0.80x hydration · Mug')).toBeVisible();
+  await expect(page.getByText('Coffee · 0.80x hydration · Mug').filter({ visible: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'CSV' })).toBeVisible();
 });
 
@@ -567,9 +573,9 @@ test('nfc page visible from settings', async ({ page }) => {
   const nfc = await openSettingsSection(page, 'NFC');
 
   await expect(page.getByRole('heading', { name: 'Notifications' })).toBeVisible();
-  await expect(pushDevices.getByRole('button', { name: 'Subscribe this device' })).toBeVisible();
-  await expect(pushDevices.getByText('Permission')).toBeVisible();
-  await expect(pushDevices.getByText('This device')).toBeVisible();
+  await expect(pushDevices.getByRole('button', { name: 'Subscribe this device', exact: true })).toBeVisible();
+  await expect(pushDevices.getByText('Permission', { exact: true })).toBeVisible();
+  await expect(pushDevices.getByText('This device', { exact: true })).toBeVisible();
   await expect(pushDevices.getByText('Account subscriptions')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Apprise Targets' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Daily Summary Rules' })).toBeVisible();
@@ -627,7 +633,8 @@ test('failed profile save shows session expired feedback', async ({ page }) => {
 test('profile validation error stays inline', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Settings' }).click();
-  await page.getByLabel('Daily target').fill('100');
+  // Above the app's 10000 ml limit but valid for the input's native min/step, so the app's own check runs.
+  await page.getByLabel('Daily target').fill('20000');
   await page.getByRole('button', { name: 'Save' }).click();
 
   await expect(page.getByText('Daily target must be between 250 and 10000 ml.')).toBeVisible();
@@ -636,7 +643,7 @@ test('profile validation error stays inline', async ({ page }) => {
 test('successful profile save shows success feedback', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Settings' }).click();
-  await page.getByLabel('Name').fill('Saved User');
+  await settingsSection(page, 'Profile').getByLabel('Name').fill('Saved User');
   await page.getByRole('button', { name: 'Save' }).click();
 
   await expect(page.getByText('Profile saved.')).toBeVisible();
@@ -668,7 +675,7 @@ test('custom intake sends selected drink type', async ({ page }) => {
   await page.getByRole('button', { name: /Custom/i }).click();
   await page.getByLabel('Custom volume').fill('245');
   await expect(page.getByText('1.00x hydration · 245 ml effective')).toBeVisible();
-  await page.getByLabel('Drink type').selectOption('3');
+  await page.getByLabel('Drink type').filter({ visible: true }).selectOption('3');
   await expect(page.getByText('0.90x hydration · 221 ml effective')).toBeVisible();
   await page.getByRole('button', { name: 'Log' }).click();
 
@@ -724,7 +731,7 @@ test('quick action created in settings can be used on today screen', async ({ pa
   await page.getByRole('button', { name: 'Settings' }).click();
   await page.getByRole('button', { name: 'New action' }).click();
   const quickActionsCard = settingsSection(page, 'Quick Actions');
-  await expect(quickActionsCard).toHaveAttribute('open', '');
+  await expect(quickActionsCard).toHaveJSProperty('open', true);
   await quickActionsCard.getByRole('heading', { name: 'Quick Actions' }).scrollIntoViewIfNeeded();
   await expect(quickActionsCard.getByLabel('Name')).toBeFocused();
   await expect(quickActionsCard.getByText('Create new action')).toBeVisible();
@@ -992,8 +999,8 @@ test('drink type management supports create edit delete flow', async ({ page }) 
   await expect(juiceFactorBadge).toBeVisible();
   await expect(juiceFactorBadge).toHaveClass(/amber/);
   await expect(drinkTypesCard.locator('span', { hasText: '1.10x' }).first()).toHaveClass(/emerald/);
-  await expect(drinkTypesCard.getByText('Custom')).toBeVisible();
-  await expect(drinkTypesCard.getByText('Quick')).toBeVisible();
+  await expect(drinkTypesCard.getByText('Custom', { exact: true }).first()).toBeVisible();
+  await expect(drinkTypesCard.getByText('Quick', { exact: true }).first()).toBeVisible();
   await expect(drinkTypesCard.getByRole('button', { name: 'Edit' }).last()).toBeVisible();
   await expect(drinkTypesCard.getByRole('button', { name: 'Delete' }).last()).toBeVisible();
 
@@ -1072,9 +1079,9 @@ test('history range includes today', async ({ page }) => {
   });
 
   await page.goto('/');
-  await page.getByRole('button', { name: 'History' }).click();
-  await expect(page.getByText('Today')).toBeVisible();
-  await expect(page.getByText('245 ml')).toBeVisible();
+  await page.getByRole('navigation').getByRole('button', { name: 'History' }).click();
+  await expect(page.locator('main').getByText('Today', { exact: true }).filter({ visible: true })).toBeVisible();
+  await expect(page.getByText('245 ml').filter({ visible: true }).first()).toBeVisible();
 });
 
 test('frontend helper sends csrf header and uses rotated token on next write', async ({ page }) => {
@@ -1165,15 +1172,16 @@ test('push ui shows account subscribed but current device not subscribed', async
 
   await page.goto('/');
   await page.getByRole('button', { name: 'Settings' }).click();
+  await openSettingsSection(page, 'Push devices');
 
-  await expect(page.getByText('Permission')).toBeVisible();
-  await expect(page.getByText('Default')).toBeVisible();
-  await expect(page.getByText('This device')).toBeVisible();
+  await expect(page.getByText('Permission', { exact: true })).toBeVisible();
+  await expect(page.getByText('Default', { exact: true }).filter({ visible: true })).toBeVisible();
+  await expect(page.getByText('This device', { exact: true })).toBeVisible();
   await expect(page.getByText('Not subscribed', { exact: true })).toBeVisible();
   await expect(page.getByText('Account subscriptions')).toBeVisible();
   await expect(page.getByText('1 device')).toBeVisible();
   await expect(page.getByText('Subscribed on another device.')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Subscribe this device' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Subscribe this device', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Unsubscribe this device' })).toHaveCount(0);
 });
 
@@ -1214,18 +1222,19 @@ test('push ui shows current device subscribed and unsubscribe removes matching b
 
   await page.goto('/');
   await page.getByRole('button', { name: 'Settings' }).click();
+  await openSettingsSection(page, 'Push devices');
 
   await expect(page.getByText('Granted')).toBeVisible();
   await expect(page.getByText('Subscribed', { exact: true })).toBeVisible();
   await expect(page.getByText('2 devices')).toBeVisible();
   await expect(page.getByText('Also subscribed on 1 other device.')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Subscribe this device' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Subscribe this device', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Unsubscribe this device' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Unsubscribe this device' }).click();
 
   expect(deletedId).toBe(7);
-  await expect(page.getByText('Push notifications disabled on this device.')).toBeVisible();
+  await expect(page.getByText('Push notifications disabled on this device.').first()).toBeVisible();
 });
 
 test('push ui shows denied permission state', async ({ page }) => {
@@ -1237,13 +1246,14 @@ test('push ui shows denied permission state', async ({ page }) => {
 
   await page.goto('/');
   await page.getByRole('button', { name: 'Settings' }).click();
+  await openSettingsSection(page, 'Push devices');
 
   await expect(page.getByText('Denied')).toBeVisible();
   await expect(page.getByText('Not subscribed', { exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Subscribe this device' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Subscribe this device', exact: true })).toBeVisible();
 
-  await page.getByRole('button', { name: 'Subscribe this device' }).click();
-  await expect(page.getByText('Notification permission denied. Enable notifications in browser settings and try again.')).toBeVisible();
+  await page.getByRole('button', { name: 'Subscribe this device', exact: true }).click();
+  await expect(page.getByText('Notification permission denied. Enable notifications in browser settings and try again.').first()).toBeVisible();
 });
 
 test('remove all devices deletes all backend subscriptions and unsubscribes current device', async ({ page }) => {
@@ -1276,6 +1286,7 @@ test('remove all devices deletes all backend subscriptions and unsubscribes curr
 
   await page.goto('/');
   await page.getByRole('button', { name: 'Settings' }).click();
+  await openSettingsSection(page, 'Push devices');
 
   await expect(page.getByText('2 devices')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Remove all devices' })).toBeVisible();
@@ -1283,10 +1294,10 @@ test('remove all devices deletes all backend subscriptions and unsubscribes curr
   await page.getByRole('button', { name: 'Remove all devices' }).click();
 
   expect(deleteAllCalls).toBe(1);
-  await expect(page.getByText('All push subscriptions removed.')).toBeVisible();
+  await expect(page.getByText('All push subscriptions removed.').first()).toBeVisible();
   await expect(page.getByText('No devices')).toBeVisible();
   await expect(page.getByText('Not subscribed', { exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Subscribe this device' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Subscribe this device', exact: true })).toBeVisible();
 
   const confirmMessages = await page.evaluate(() => (window as typeof window & { __ismenosConfirmMessages?: string[] }).__ismenosConfirmMessages ?? []);
   expect(confirmMessages).toContain('Remove all push subscriptions from all devices?');

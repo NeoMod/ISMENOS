@@ -20,3 +20,5 @@ Thumbs.db
 /coverage/
 
 /build/
+/frontend/test-results/
+/frontend/playwright-report/
