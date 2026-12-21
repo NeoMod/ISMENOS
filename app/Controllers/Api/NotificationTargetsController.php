@@ -2,9 +2,9 @@
 
 namespace App\Controllers\Api;
 
+use App\Exceptions\NotFoundException;
 use App\Models\NotificationTargetModel;
 use InvalidArgumentException;
-use RuntimeException;
 
 class NotificationTargetsController extends BaseApiController
 {
@@ -145,7 +145,7 @@ class NotificationTargetsController extends BaseApiController
     {
         $item = $this->targets->where('user_id', $this->userId())->find($id);
         if ($item === null) {
-            throw new RuntimeException('Notification target not found.');
+            throw new NotFoundException('Notification target not found.');
         }
 
         return $item;

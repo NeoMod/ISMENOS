@@ -2,16 +2,20 @@
 
 namespace App\Services;
 
+use App\Exceptions\NotFoundException;
 use App\Models\DailyGoalModel;
 use App\Models\UserModel;
 use DateInterval;
 use DatePeriod;
 use DateTimeImmutable;
 use DateTimeZone;
-use RuntimeException;
+use InvalidArgumentException;
 
 class StatsService
 {
+    /** Longest span /api/history and exports may request, in days (inclusive). */
+    public const MAX_RANGE_DAYS = 366;
+
     public function __construct(
         private readonly IntakeService $intakeService = new IntakeService(),
         private readonly DailyGoalModel $dailyGoals = new DailyGoalModel(),
@@ -31,8 +35,16 @@ class StatsService
     {
         $profile = $this->requireUser($userId);
         $tz = new DateTimeZone($profile['timezone']);
-        $end = $endDate !== null ? new DateTimeImmutable($endDate, $tz) : new DateTimeImmutable('today', $tz);
-        $start = $startDate !== null ? new DateTimeImmutable($startDate, $tz) : $end->sub(new DateInterval('P30D'));
+        $end = $endDate !== null ? $this->parseDate($endDate, 'Y-m-d', 'end', $tz) : new DateTimeImmutable('today', $tz);
+        $start = $startDate !== null ? $this->parseDate($startDate, 'Y-m-d', 'start', $tz) : $end->sub(new DateInterval('P30D'));
+
+        if ($start > $end) {
+            throw new InvalidArgumentException('start must be on or before end.');
+        }
+
+        if ($start->diff($end)->days + 1 > self::MAX_RANGE_DAYS) {
+            throw new InvalidArgumentException('Date range must not exceed ' . self::MAX_RANGE_DAYS . ' days.');
+        }
 
         return $this->rangeSummary($userId, $start->format('Y-m-d'), $end->format('Y-m-d'));
     }
@@ -50,7 +62,7 @@ class StatsService
     {
         $profile = $this->requireUser($userId);
         $tz = new DateTimeZone($profile['timezone']);
-        $anchor = $month !== null ? new DateTimeImmutable($month . '-01', $tz) : new DateTimeImmutable('first day of this month', $tz);
+        $anchor = $month !== null ? $this->parseDate($month, 'Y-m', 'month', $tz) : new DateTimeImmutable('first day of this month', $tz);
         $start = $anchor->modify('first day of this month');
         $end = $anchor->modify('last day of this month');
 
@@ -69,14 +81,14 @@ class StatsService
             $endLocalExclusive->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s'),
         );
 
+        $goals = $this->goalsBetween($userId, $startDate, $endDate);
         $days = [];
         $period = new DatePeriod($startLocal, new DateInterval('P1D'), $endLocalExclusive);
         foreach ($period as $day) {
             $date = $day->format('Y-m-d');
-            $target = $this->targetForDate($userId, $date, (int) $profile['daily_target_ml']);
             $days[$date] = [
                 'date'                => $date,
-                'target_ml'           => $target,
+                'target_ml'           => $goals[$date] ?? (int) $profile['daily_target_ml'],
                 'volume_ml'           => 0,
                 'effective_volume_ml' => 0,
                 'percent'             => 0,
@@ -132,18 +144,41 @@ class StatsService
         ];
     }
 
-    private function targetForDate(int $userId, string $date, int $fallback): int
+    /**
+     * @return array<string, int> target_ml keyed by goal_date
+     */
+    private function goalsBetween(int $userId, string $startDate, string $endDate): array
     {
-        $goal = $this->dailyGoals->where('user_id', $userId)->where('goal_date', $date)->first();
+        $rows = $this->dailyGoals
+            ->where('user_id', $userId)
+            ->where('goal_date >=', $startDate)
+            ->where('goal_date <=', $endDate)
+            ->findAll();
 
-        return $goal === null ? $fallback : (int) $goal['target_ml'];
+        return array_column(array_map(static fn (array $row): array => [
+            'goal_date' => (string) $row['goal_date'],
+            'target_ml' => (int) $row['target_ml'],
+        ], $rows), 'target_ml', 'goal_date');
+    }
+
+    /**
+     * Strictly parses a client-supplied date; rejects anything that does not round-trip (e.g. 2026-02-30).
+     */
+    private function parseDate(string $value, string $format, string $field, DateTimeZone $tz): DateTimeImmutable
+    {
+        $parsed = DateTimeImmutable::createFromFormat('!' . $format, $value, $tz);
+        if ($parsed === false || $parsed->format($format) !== $value) {
+            throw new InvalidArgumentException(sprintf('%s must be a valid date in %s format.', $field, $format === 'Y-m' ? 'YYYY-MM' : 'YYYY-MM-DD'));
+        }
+
+        return $parsed;
     }
 
     private function requireUser(int $userId): array
     {
         $user = $this->users->find($userId);
         if ($user === null) {
-            throw new RuntimeException('User not found.');
+            throw new NotFoundException('User not found.');
         }
 
         return $user;

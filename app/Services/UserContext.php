@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Exceptions\NotFoundException;
 use App\Models\UserModel;
 use RuntimeException;
 
@@ -19,7 +20,7 @@ class UserContext
 
         $user = $model->find($userId);
         if ($user === null) {
-            throw new RuntimeException('Authenticated user not found.');
+            throw new NotFoundException('Authenticated user not found.');
         }
 
         return $user;

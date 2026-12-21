@@ -12,6 +12,8 @@ Errors use:
 { "ok": false, "error": { "code": "validation_error", "message": "..." } }
 ```
 
+Error codes: `validation_error` (422, bad input such as malformed dates), `not_found` (404, resource missing or not owned by the user), `server_error` (500).
+
 All `/api/*` routes require admin session auth.
 All `POST`, `PATCH`, and `DELETE` routes require a valid CSRF token.
 
@@ -99,7 +101,7 @@ List responses omit stored key material and return subscription metadata only.
 ## Intake
 
 - `GET /api/today`
-- `GET /api/history?start=YYYY-MM-DD&end=YYYY-MM-DD`
+- `GET /api/history?start=YYYY-MM-DD&end=YYYY-MM-DD` — both optional (default: last 31 days ending today); `start` must not be after `end`, and the span is limited to 366 days.
 - `POST /api/intake`
 - `POST /api/intake/{id}/undo`
 - `DELETE /api/intake/{id}`

@@ -3,12 +3,12 @@
 namespace App\Controllers\Api;
 
 use App\Controllers\BaseController;
+use App\Exceptions\NotFoundException;
 use App\Services\UserContext;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
 use InvalidArgumentException;
 use Psr\Log\LoggerInterface;
-use RuntimeException;
 use Throwable;
 
 abstract class BaseApiController extends BaseController
@@ -78,7 +78,7 @@ abstract class BaseApiController extends BaseController
             return $this->ok(is_array($result) ? $result : ['result' => $result], $status);
         } catch (InvalidArgumentException $exception) {
             return $this->error('validation_error', $exception->getMessage(), 422);
-        } catch (RuntimeException $exception) {
+        } catch (NotFoundException $exception) {
             return $this->error('not_found', $exception->getMessage(), 404);
         } catch (Throwable $exception) {
             log_message('error', $exception->getMessage());

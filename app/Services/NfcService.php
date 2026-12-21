@@ -2,9 +2,9 @@
 
 namespace App\Services;
 
+use App\Exceptions\NotFoundException;
 use App\Models\NfcTagModel;
 use InvalidArgumentException;
-use RuntimeException;
 
 class NfcService
 {
@@ -49,7 +49,7 @@ class NfcService
     {
         $tag = $this->nfcTags->where('user_id', $userId)->find($id);
         if ($tag === null) {
-            throw new RuntimeException('NFC tag not found.');
+            throw new NotFoundException('NFC tag not found.');
         }
 
         unset($payload['token'], $payload['token_hash'], $payload['short_url']);
@@ -64,7 +64,7 @@ class NfcService
     {
         $tag = $this->nfcTags->where('user_id', $userId)->find($id);
         if ($tag === null) {
-            throw new RuntimeException('NFC tag not found.');
+            throw new NotFoundException('NFC tag not found.');
         }
 
         $this->nfcTags->delete($id);
@@ -74,7 +74,7 @@ class NfcService
     {
         $tag = $this->nfcTags->findByToken($token);
         if ($tag === null || (int) $tag['is_enabled'] !== 1) {
-            throw new RuntimeException('NFC tag not found or disabled.');
+            throw new NotFoundException('NFC tag not found or disabled.');
         }
 
         $this->nfcTags->update((int) $tag['id'], ['last_scanned_at' => gmdate('Y-m-d H:i:s')]);

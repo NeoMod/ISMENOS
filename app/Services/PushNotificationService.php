@@ -2,10 +2,10 @@
 
 namespace App\Services;
 
+use App\Exceptions\NotFoundException;
 use App\Models\PushSubscriptionModel;
 use Config\Push;
 use InvalidArgumentException;
-use RuntimeException;
 
 class PushNotificationService
 {
@@ -82,7 +82,7 @@ class PushNotificationService
             ->find($id);
 
         if ($subscription === null) {
-            throw new RuntimeException('Push subscription not found.');
+            throw new NotFoundException('Push subscription not found.');
         }
 
         $this->subscriptions->delete($id);

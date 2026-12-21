@@ -2,9 +2,9 @@
 
 namespace App\Controllers\Api;
 
+use App\Exceptions\NotFoundException;
 use CodeIgniter\Model;
 use InvalidArgumentException;
-use RuntimeException;
 
 abstract class CrudController extends BaseApiController
 {
@@ -40,7 +40,7 @@ abstract class CrudController extends BaseApiController
             $model = $this->model();
             $item = $model->where('user_id', $this->userId())->find($id);
             if ($item === null) {
-                throw new RuntimeException('Resource not found.');
+                throw new NotFoundException('Resource not found.');
             }
 
             $model->update($id, $this->normalize($this->jsonInput(), false));
@@ -55,7 +55,7 @@ abstract class CrudController extends BaseApiController
             $model = $this->model();
             $item = $model->where('user_id', $this->userId())->find($id);
             if ($item === null) {
-                throw new RuntimeException('Resource not found.');
+                throw new NotFoundException('Resource not found.');
             }
 
             $model->delete($id);

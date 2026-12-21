@@ -44,6 +44,17 @@ final class StatsServiceTest extends CIUnitTestCase
         $this->assertSame(23.5, $summary['totals']['percent']);
     }
 
+    public function testRangeSummaryLoadsDailyGoalsInOneQuery(): void
+    {
+        $goals = new NullDailyGoalModel([['goal_date' => '2026-04-27', 'target_ml' => 3000]]);
+        $service = new StatsService(new FakeIntakeServiceForStats([]), $goals, new InMemoryStatsUserModel());
+
+        $summary = $service->rangeSummary(1, '2026-04-26', '2026-04-28');
+
+        $this->assertSame([2000, 3000, 2000], array_column($summary['days'], 'target_ml'));
+        $this->assertSame(1, $goals->findAllCalls);
+    }
+
     public function testRangeSummaryDerivesTotalsFromImmutableEventLogAfterUndo(): void
     {
         $service = new StatsService(
@@ -98,9 +109,14 @@ final class FakeIntakeServiceForStats extends IntakeService
     }
 }
 
-final class NullDailyGoalModel extends DailyGoalModel
+class NullDailyGoalModel extends DailyGoalModel
 {
-    public function __construct()
+    public int $findAllCalls = 0;
+
+    /**
+     * @param list<array{goal_date: string, target_ml: int}> $goals
+     */
+    public function __construct(private readonly array $goals = [])
     {
     }
 
@@ -112,6 +128,13 @@ final class NullDailyGoalModel extends DailyGoalModel
     public function first()
     {
         return null;
+    }
+
+    public function findAll(?int $limit = null, int $offset = 0)
+    {
+        $this->findAllCalls++;
+
+        return $this->goals;
     }
 }
 

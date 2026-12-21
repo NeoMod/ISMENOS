@@ -2,11 +2,11 @@
 
 namespace App\Controllers\Api;
 
+use App\Exceptions\NotFoundException;
 use App\Models\NotificationRuleModel;
 use App\Models\NotificationTargetModel;
 use DateTimeZone;
 use InvalidArgumentException;
-use RuntimeException;
 
 class NotificationRulesController extends BaseApiController
 {
@@ -160,7 +160,7 @@ class NotificationRulesController extends BaseApiController
     {
         $item = $this->rules->where('user_id', $this->userId())->find($id);
         if ($item === null) {
-            throw new RuntimeException('Notification rule not found.');
+            throw new NotFoundException('Notification rule not found.');
         }
 
         return $item;

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Exceptions\NotFoundException;
 use App\Models\ContainerModel;
 use App\Models\DrinkTypeModel;
 use App\Models\IntakeEventModel;
@@ -9,6 +10,7 @@ use App\Models\QuickActionModel;
 use App\Models\UserModel;
 use DateTimeImmutable;
 use DateTimeZone;
+use Exception;
 use InvalidArgumentException;
 use RuntimeException;
 use Throwable;
@@ -169,7 +171,7 @@ class IntakeService
             ->first();
 
         if ($event === null) {
-            throw new RuntimeException('No intake event available to undo.');
+            throw new NotFoundException('No intake event available to undo.');
         }
 
         return $this->undo($userId, (int) $event['id'], $source, $nfcTagId);
@@ -204,7 +206,7 @@ class IntakeService
             ->find($eventId);
 
         if ($event === null) {
-            throw new RuntimeException('Intake event not found.');
+            throw new NotFoundException('Intake event not found.');
         }
 
         return $event;
@@ -214,7 +216,7 @@ class IntakeService
     {
         $user = $this->users->find($userId);
         if ($user === null) {
-            throw new RuntimeException('User not found.');
+            throw new NotFoundException('User not found.');
         }
 
         return $user;
@@ -224,7 +226,7 @@ class IntakeService
     {
         $event = $this->events->where('user_id', $userId)->find($eventId);
         if ($event === null) {
-            throw new RuntimeException('Intake event not found.');
+            throw new NotFoundException('Intake event not found.');
         }
 
         return $event;
@@ -264,7 +266,7 @@ class IntakeService
             ->first();
 
         if ($default === null) {
-            throw new RuntimeException('At least one drink type is required.');
+            throw new NotFoundException('At least one drink type is required.');
         }
 
         return $default;
@@ -294,7 +296,11 @@ class IntakeService
             return gmdate('Y-m-d H:i:s');
         }
 
-        $localTime = new DateTimeImmutable((string) $value, new DateTimeZone($timezone));
+        try {
+            $localTime = new DateTimeImmutable((string) $value, new DateTimeZone($timezone));
+        } catch (Exception) {
+            throw new InvalidArgumentException('timestamp must be a valid date/time.');
+        }
 
         return $localTime->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
     }
