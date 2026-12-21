@@ -20,7 +20,7 @@ import {
   Undo2,
   UserRound,
 } from 'lucide-vue-next';
-import { api, toApiError, type Container, type DrinkType, type IntakeEvent, type NfcTag, type NotificationRule, type NotificationTarget, type Profile, type PushConfig, type PushSubscriptionItem, type QuickAction, type StatsPayload } from './api';
+import { api, ApiError, toApiError, type Container, type DrinkType, type IntakeEvent, type NfcTag, type NotificationRule, type NotificationTarget, type Profile, type PushConfig, type PushSubscriptionItem, type QuickAction, type StatsPayload } from './api';
 import ToastStack from './components/ToastStack.vue';
 
 type Tab = 'today' | 'history' | 'stats' | 'settings';
@@ -380,6 +380,11 @@ function dismissToast(id: number) {
 function errorMessage(caught: unknown, fallback = 'Something went wrong. Try again.'): string {
   const error = toApiError(caught);
   return error.message || fallback;
+}
+
+// Push guards carry user-facing guidance; a plain Error would be masked as a generic message by toApiError.
+function pushFailure(message: string): ApiError {
+  return new ApiError(0, 'push_unavailable', 'unknown', message);
 }
 
 function errorDetail(caught: unknown): string {
@@ -1174,7 +1179,7 @@ function vapidKeyToArrayBuffer(key: string): ArrayBuffer {
 
 async function registerPushServiceWorker() {
   if (!pushSupported.value) {
-    throw new Error('Browser does not support push notifications.');
+    throw pushFailure('Browser does not support push notifications.');
   }
 
   let registration: ServiceWorkerRegistration;
@@ -1185,7 +1190,7 @@ async function registerPushServiceWorker() {
     });
     await navigator.serviceWorker.ready;
   } catch {
-    throw new Error('Service worker not available.');
+    throw pushFailure('Service worker not available.');
   }
 
   return registration;
@@ -1445,7 +1450,7 @@ async function subscribeToPush() {
     updatePushSupportState();
 
     if (!pushSupported.value) {
-      throw new Error('Push notifications are not supported in this browser or context.');
+      throw pushFailure('Push notifications are not supported in this browser or context.');
     }
 
     if (pushConfig.value === null) {
@@ -1453,11 +1458,11 @@ async function subscribeToPush() {
     }
 
     if (!pushConfigured.value || !pushConfig.value) {
-      throw new Error('Push notifications are not configured on server. Missing VAPID config.');
+      throw pushFailure('Push notifications are not configured on server. Missing VAPID config.');
     }
 
     if (pushPermission.value === 'denied') {
-      throw new Error('Notification permission denied. Enable notifications in browser settings and try again.');
+      throw pushFailure('Notification permission denied. Enable notifications in browser settings and try again.');
     }
 
     if (pushPermission.value !== 'granted') {
@@ -1465,11 +1470,11 @@ async function subscribeToPush() {
       pushPermission.value = permission;
 
       if (permission === 'denied') {
-        throw new Error('Notification permission denied. Enable notifications in browser settings and try again.');
+        throw pushFailure('Notification permission denied. Enable notifications in browser settings and try again.');
       }
 
       if (permission !== 'granted') {
-        throw new Error('Notification permission was not granted.');
+        throw pushFailure('Notification permission was not granted.');
       }
     }
 
@@ -1485,7 +1490,7 @@ async function subscribeToPush() {
 
     const payload = browserSubscription.toJSON() as Record<string, unknown>;
     if (!payload.endpoint) {
-      throw new Error('Browser returned invalid push subscription payload.');
+      throw pushFailure('Browser returned invalid push subscription payload.');
     }
 
     await api.createPushSubscription(payload);
@@ -1510,7 +1515,7 @@ async function unsubscribeFromPush() {
     updatePushSupportState();
 
     if (!pushSupported.value) {
-      throw new Error('Push notifications are not supported in this browser or context.');
+      throw pushFailure('Push notifications are not supported in this browser or context.');
     }
 
     const browserSubscription = pushDeviceSubscription.value ?? await syncCurrentDeviceSubscription();
@@ -1520,7 +1525,7 @@ async function unsubscribeFromPush() {
       : null;
 
     if (browserSubscription === null && backendSubscription === null) {
-      throw new Error('No current device push subscription found to remove.');
+      throw pushFailure('No current device push subscription found to remove.');
     }
 
     if (browserSubscription !== null) {
