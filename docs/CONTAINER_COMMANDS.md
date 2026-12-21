@@ -16,6 +16,8 @@ docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d db
 docker compose -f docker-compose.yml -f docker-compose.dev.yml run --rm --no-deps app composer install --no-interaction --prefer-dist
 ```
 
+CodeIgniter itself is the `codeigniter4/framework` Composer package (not vendored). To pick up framework patch releases, run `composer update codeigniter4/framework` the same way and commit `composer.lock`. Check the CodeIgniter upgrade guide for changes to files under `app/Config` on minor releases.
+
 ## Frontend Dependencies
 
 ```sh

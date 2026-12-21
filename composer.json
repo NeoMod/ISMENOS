@@ -14,9 +14,8 @@
         "ext-intl": "*",
         "ext-mbstring": "*",
         "ext-openssl": "*",
-        "laminas/laminas-escaper": "^2.18",
-        "minishlink/web-push": "^10.0",
-        "psr/log": "^3.0"
+        "codeigniter4/framework": "^4.7.2",
+        "minishlink/web-push": "^10.0"
     },
     "require-dev": {
         "codeigniter/coding-standard": "^1.7",
@@ -53,15 +52,15 @@
         "ext-xdebug": "If you use CIUnitTestCase::assertHeaderEmitted()"
     },
     "autoload": {
-        "psr-4": {
-            "CodeIgniter\\": "system/"
-        },
         "exclude-from-classmap": [
             "**/Database/Migrations/**"
         ]
     },
     "config": {
         "optimize-autoloader": true,
+        "platform": {
+            "php": "8.3.0"
+        },
         "preferred-install": "dist",
         "sort-packages": true
     },

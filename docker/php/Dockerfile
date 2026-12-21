@@ -13,7 +13,7 @@ RUN npm run build
 
 FROM composer:2 AS vendor
 WORKDIR /build
-COPY composer.json ./
+COPY composer.json composer.lock ./
 RUN composer install --no-dev --prefer-dist --no-interaction --no-progress --ignore-platform-reqs
 
 FROM php:${PHP_VERSION}-apache-bookworm AS base
@@ -85,11 +85,10 @@ WORKDIR /var/www/html
 
 COPY app ./app
 COPY public ./public
-COPY system ./system
 COPY writable ./writable
 COPY tests ./tests
 COPY frontend ./frontend
-COPY spark composer.json composer.lock* phpunit.xml* preload.php ./
+COPY spark composer.json composer.lock phpunit.xml* preload.php ./
 
 RUN composer install --prefer-dist --no-interaction --no-progress \
     && cd frontend \
@@ -102,7 +101,6 @@ COPY --from=frontend /build/frontend/dist ./public/app
 COPY --from=frontend /build/frontend/public/service-worker.js ./public/service-worker.js
 COPY app ./app
 COPY public ./public
-COPY system ./system
 COPY writable ./writable
 COPY spark composer.json preload.php ./
 
