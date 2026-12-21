@@ -14,7 +14,7 @@ Production deploy uses prebuilt image with [`docker-compose.yml`](docker-compose
 
 1. Copy `.env.example` to `.env`.
 2. Set required values:
-   - `ISMENOS_IMAGE=git.example.com/example/ismenos:v0.2.0-alpha.1` or your pinned release image
+   - `ISMENOS_IMAGE=git.example.com/example/ismenos:v0.4.1-alpha` or your pinned release image
    - `APP_BASE_URL=https://water.example.com`
    - `MARIADB_ROOT_PASSWORD`
    - `MARIADB_PASSWORD`

@@ -16,3 +16,5 @@ writable/session/*
 writable/uploads/*
 backups
 coverage
+
+build

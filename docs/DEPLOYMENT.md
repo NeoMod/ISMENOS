@@ -22,7 +22,7 @@ Recommended production flow:
 Minimum production `.env`:
 
 ```env
-ISMENOS_IMAGE=git.example.com/example/ismenos:v0.2.0-alpha.1
+ISMENOS_IMAGE=git.example.com/example/ismenos:v0.4.1-alpha
 APP_BASE_URL=https://water.example.com
 APP_FORCE_GLOBAL_SECURE_REQUESTS=true
 APP_PROXY_IPS=127.0.0.1,172.16.0.0/12
