@@ -588,7 +588,55 @@ test('service worker file is public and served', async ({ page }) => {
 
   expect(response.ok()).toBeTruthy();
   expect(response.headers()['content-type']).toContain('javascript');
-  await expect.poll(async () => response.text()).toContain("const CACHE = 'ismenos-v1';");
+  await expect.poll(async () => response.text()).toContain("const CACHE = 'ismenos-v2';");
+});
+
+test('service worker serves fresh shell online, cached shell offline, and skips error responses', async ({ page }) => {
+  const source = await (await page.request.get('/service-worker.js')).text();
+  const result = await page.evaluate(async (code) => {
+    const store = new Map<string, Response>();
+    const cache = { put: async (request: Request, response: Response) => { store.set(request.url, response); } };
+    const fakeCaches = {
+      open: async () => cache,
+      match: async (request: Request) => store.get(request.url)?.clone(),
+    };
+    const handlers: Record<string, (event: unknown) => void> = {};
+    const fakeSelf = {
+      location: { origin: 'https://water.test' },
+      addEventListener: (type: string, handler: (event: unknown) => void) => { handlers[type] = handler; },
+    };
+    let network: () => Promise<Response> = async () => new Response('');
+    new Function('self', 'caches', 'fetch', 'clients', code)(fakeSelf, fakeCaches, () => network(), {});
+
+    const load = async (path: string, status: number, body: string) => {
+      network = async () => {
+        if (status === 0) throw new TypeError('offline');
+        return new Response(body, { status });
+      };
+      const pending: Promise<unknown>[] = [];
+      let response: Promise<Response> | undefined;
+      handlers.fetch({
+        request: new Request(`https://water.test${path}`),
+        respondWith: (value: Promise<Response>) => { response = value; },
+        waitUntil: (value: Promise<unknown>) => { pending.push(value); },
+      });
+      const text = await (await response!).text();
+      await Promise.all(pending);
+      return text;
+    };
+
+    return [
+      await load('/app/', 200, 'old'),
+      await load('/app/', 200, 'new'),
+      await load('/app/', 500, 'broken'),
+      await load('/app/', 0, ''),
+      await load('/app/assets/a.js', 404, 'missing'),
+      await load('/app/assets/a.js', 200, 'asset'),
+      await load('/app/assets/a.js', 0, ''),
+    ];
+  }, source);
+
+  expect(result).toEqual(['old', 'new', 'broken', 'new', 'missing', 'asset', 'asset']);
 });
 
 test('unauthenticated api response redirects to login', async ({ page }) => {

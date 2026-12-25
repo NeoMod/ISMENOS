@@ -1,5 +1,30 @@
-const CACHE = 'ismenos-v1';
+const CACHE = 'ismenos-v2';
 const APP_SHELL = ['/app/', '/app/manifest.webmanifest', '/app/icon.svg'];
+// Vite puts content-hashed files here, so a cached copy can never be stale.
+const HASHED_ASSETS = '/app/assets/';
+
+async function fetchAndCache(event) {
+  const response = await fetch(event.request);
+  if (response.ok) {
+    const copy = response.clone();
+    event.waitUntil(caches.open(CACHE).then((cache) => cache.put(event.request, copy)));
+  }
+  return response;
+}
+
+async function cacheFirst(event) {
+  return (await caches.match(event.request)) || fetchAndCache(event);
+}
+
+async function networkFirst(event) {
+  try {
+    return await fetchAndCache(event);
+  } catch (error) {
+    const cached = await caches.match(event.request);
+    if (cached) return cached;
+    throw error;
+  }
+}
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(APP_SHELL)));
@@ -15,15 +40,10 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
+  if (event.request.method !== 'GET' || url.origin !== self.location.origin) return;
   if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/s/')) return;
 
-  event.respondWith(
-    caches.match(event.request).then((cached) => cached || fetch(event.request).then((response) => {
-      const copy = response.clone();
-      caches.open(CACHE).then((cache) => cache.put(event.request, copy));
-      return response;
-    })),
-  );
+  event.respondWith(url.pathname.startsWith(HASHED_ASSETS) ? cacheFirst(event) : networkFirst(event));
 });
 
 self.addEventListener('push', (event) => {
