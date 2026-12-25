@@ -7,7 +7,7 @@ ARG NODE_VERSION=22
 FROM node:${NODE_VERSION}-bookworm-slim AS frontend
 WORKDIR /build/frontend
 COPY frontend/package*.json ./
-RUN npm install
+RUN npm ci
 COPY frontend/ ./
 RUN npm run build
 
@@ -92,7 +92,7 @@ COPY spark composer.json composer.lock phpunit.xml* preload.php ./
 
 RUN composer install --prefer-dist --no-interaction --no-progress \
     && cd frontend \
-    && npm install
+    && npm ci
 
 FROM base AS app
 
