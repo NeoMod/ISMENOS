@@ -11,7 +11,7 @@ class ProfileController extends BaseApiController
     public function show()
     {
         return $this->handle(function () {
-            return ['profile' => $this->userContext->currentUser()];
+            return ['profile' => UserModel::publicProfile($this->userContext->currentUser())];
         });
     }
 
@@ -58,7 +58,7 @@ class ProfileController extends BaseApiController
             $id = $this->userId();
             $model->update($id, $allowed);
 
-            return ['profile' => $model->find($id)];
+            return ['profile' => UserModel::publicProfile($model->find($id))];
         });
     }
 }

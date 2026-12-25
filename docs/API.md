@@ -43,6 +43,8 @@ Profile fields:
 - `preferred_unit`: `ml` or `oz`
 - `theme`: `light`, `dark`, or `system`
 
+Profile objects (also embedded in stats and JSON export responses) contain only `id` and the fields above.
+
 Push config response includes:
 
 - `enabled`

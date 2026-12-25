@@ -127,7 +127,7 @@ class StatsService
         $totalTarget = array_sum(array_column($days, 'target_ml'));
 
         return [
-            'profile' => $profile,
+            'profile' => UserModel::publicProfile($profile),
             'range'   => [
                 'start_date' => $startDate,
                 'end_date'   => $endDate,
