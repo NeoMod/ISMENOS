@@ -2,7 +2,9 @@
 
 namespace App\Controllers;
 
+use App\Exceptions\NotFoundException;
 use App\Services\NfcService;
+use InvalidArgumentException;
 use Throwable;
 
 class NfcController extends BaseController
@@ -43,8 +45,20 @@ class NfcController extends BaseController
 
     private function errorPage(Throwable $exception)
     {
-        return $this->response->setStatusCode(404)->setBody(view('nfc_error', [
-            'message'   => $exception->getMessage(),
+        [$status, $message] = match (true) {
+            $exception instanceof NotFoundException => [404, $exception->getMessage()],
+            $exception instanceof InvalidArgumentException => [422, 'This tag is not set up correctly. Check its settings in ISMENOS.'],
+            default => [500, 'Something went wrong. Check the dashboard before scanning again.'],
+        };
+
+        // The page is public, so the cause goes only to the log. Unknown tags are not logged:
+        // anyone could fill the log with them.
+        if ($status !== 404) {
+            log_message('error', 'NFC request failed: {exception}', ['exception' => $exception]);
+        }
+
+        return $this->response->setStatusCode($status)->setBody(view('nfc_error', [
+            'message'   => $message,
             'dashboard' => $this->baseUrl('/'),
         ]));
     }

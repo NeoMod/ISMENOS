@@ -23,6 +23,8 @@ Never encode user id, volume, drink type, or action metadata into URL. Server re
 - result page shows only events created by the same tag
 - public NFC pages are intentionally minimal
 - public NFC pages do not expose admin controls or protected APIs
+- error page status: `404` unknown or disabled tag, or nothing to undo; `422` tag set up incorrectly; `500` server fault
+- for `422` and `500` the page stays generic; the cause is written to the application log in `writable/logs`
 
 ## Scan Modes
 
