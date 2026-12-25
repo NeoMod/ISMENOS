@@ -22,7 +22,7 @@ Recommended production flow:
 Minimum production `.env`:
 
 ```env
-ISMENOS_IMAGE=git.example.com/example/ismenos:v0.4.1-alpha
+ISMENOS_IMAGE=ghcr.io/neomod/ismenos:edge
 APP_BASE_URL=https://water.example.com
 APP_FORCE_GLOBAL_SECURE_REQUESTS=true
 APP_PROXY_IPS=127.0.0.1,172.16.0.0/12
@@ -248,59 +248,11 @@ Do not assume image rollback alone is safe after schema changes. Validate restor
 
 ## Image Tags
 
-Registry policy:
+Images are published to `ghcr.io/neomod/ismenos`:
 
-- `edge` tracks `main`
-- `sha-<shortsha>` tracks exact build
-- prerelease tags publish prerelease names only
-- `latest` should be treated as stable only
-
-Current behavior:
-
-- `main` publishes `edge` and `sha-<shortsha>`
-- stable semver tags publish `latest`
-- prerelease semver tags such as `v1.2.3-alpha.1` do not publish `latest`
-
-## Forgejo Registry Pattern
-
-ISMENOS CI uses LAN-push / public-pull registry split.
-
-Repository variables:
-
-- `CI_DOCKER_HOST`
-- `REGISTRY_PUSH_HOST`
-- `REGISTRY_PUBLIC_HOST`
-- `IMAGE_PATH`
-- `IMAGE_NAMESPACE`
-
-Repository secrets:
-
-- `REGISTRY_USERNAME`
-- `REGISTRY_TOKEN`
-
-Pattern:
-
-- CI pushes to LAN-visible `REGISTRY_PUSH_HOST`
-- operators and deployment tools pull from `REGISTRY_PUBLIC_HOST`
-- both must point to same Forgejo registry backend
-
-Example:
-
-- `REGISTRY_PUSH_HOST=192.0.2.10:3205`
-- `REGISTRY_PUBLIC_HOST=git.example.com`
-- `IMAGE_PATH=example/ismenos`
-
-CI push name:
-
-```text
-192.0.2.10:3205/example/ismenos:<tag>
-```
-
-Deployment pull name:
-
-```text
-git.example.com/example/ismenos:<tag>
-```
+- `edge` follows `main`
+- each version tag, such as `v1.2.3` or `v1.2.3-alpha.1`, publishes an image with the same name
+- `latest` is the newest stable version; prereleases never update it
 
 ## Security Notes
 

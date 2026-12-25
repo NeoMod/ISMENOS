@@ -3,10 +3,10 @@
     "description": "Self-hosted NFC-first water intake tracker",
     "license": "AGPL-3.0-or-later",
     "type": "project",
-    "homepage": "https://git.example.com",
+    "homepage": "https://github.com/NeoMod/ISMENOS",
     "support": {
-        "forum": "https://git.example.com",
-        "source": "https://git.example.com"
+        "issues": "https://github.com/NeoMod/ISMENOS/issues",
+        "source": "https://github.com/NeoMod/ISMENOS"
     },
     "require": {
         "php": "^8.3",

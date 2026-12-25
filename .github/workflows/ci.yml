@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*.*.*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/neomod/ismenos
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build test image
+        run: docker build --target ci -t ismenos:ci -f docker/php/Dockerfile .
+
+      - name: Backend tests
+        run: docker run --rm -e CI_ENVIRONMENT=testing ismenos:ci ./vendor/bin/phpunit --no-coverage
+
+      - name: Frontend typecheck
+        run: docker run --rm -w /var/www/html/frontend ismenos:ci npm run typecheck
+
+  publish:
+    needs: test
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build production image
+        run: |
+          docker build --target app \
+            --build-arg VERSION="${GITHUB_REF_NAME}" \
+            --build-arg REVISION="${GITHUB_SHA}" \
+            --build-arg CREATED="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --build-arg SOURCE_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
+            -t ismenos:release -f docker/php/Dockerfile .
+
+      - name: Publish image
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          # main publishes edge; a version tag publishes itself, plus latest when it is not a prerelease.
+          tags="edge"
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            tags="${GITHUB_REF_NAME}"
+            if [[ "${GITHUB_REF_NAME}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              tags="${tags} latest"
+            fi
+          fi
+
+          echo "${TOKEN}" | docker login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
+          for tag in ${tags}; do
+            docker tag ismenos:release "${IMAGE}:${tag}"
+            docker push "${IMAGE}:${tag}"
+          done

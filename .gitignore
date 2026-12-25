@@ -22,3 +22,6 @@ Thumbs.db
 /build/
 /frontend/test-results/
 /frontend/playwright-report/
+
+# Personal notes, never published
+/private/

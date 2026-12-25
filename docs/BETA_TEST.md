@@ -4,7 +4,7 @@ Use real deploy where possible. Prefer real phones, real browsers, and pinned pr
 
 ## Deploy
 
-- [ ] Fresh clone works from Forgejo.
+- [ ] Fresh clone works.
 - [ ] `.env.example` copies to `.env`.
 - [ ] `.env` contains beta-only secrets and pinned `ISMENOS_IMAGE`.
 - [ ] `docker compose pull` succeeds.

@@ -18,3 +18,5 @@ backups
 coverage
 
 build
+.github
+private

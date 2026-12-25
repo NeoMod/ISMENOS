@@ -14,7 +14,7 @@ Production deploy uses prebuilt image with [`docker-compose.yml`](docker-compose
 
 1. Copy `.env.example` to `.env`.
 2. Set required values:
-   - `ISMENOS_IMAGE=git.example.com/example/ismenos:v0.4.1-alpha` or your pinned release image
+   - `ISMENOS_IMAGE=ghcr.io/neomod/ismenos:edge`, or preferably a pinned release tag
    - `APP_BASE_URL=https://water.example.com`
    - `MARIADB_ROOT_PASSWORD`
    - `MARIADB_PASSWORD`
@@ -129,11 +129,13 @@ Public / operator docs:
 - [Container Commands](docs/CONTAINER_COMMANDS.md)
 - [Beta Test Checklist](docs/BETA_TEST.md)
 
-Developer / internal docs:
+Developer docs:
 
 - [Dev Container](docs/DEVCONTAINER.md)
-- [Development Plan](docs/DEVELOPMENT_PLAN.md)
+- [Roadmap](ROADMAP.md)
+- [Contributing](CONTRIBUTING.md)
+- [Security Policy](SECURITY.md)
 
 ## License
 
-This project is licensed under the GNU Affero General Public License v3.0 (AGPL-3.0).
+ISMENOS is licensed under the GNU Affero General Public License v3.0 or later ([AGPL-3.0-or-later](LICENSE)). Bundled third-party code is listed in [Third-Party Notices](THIRD_PARTY_NOTICES.md).

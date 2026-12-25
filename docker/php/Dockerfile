@@ -88,7 +88,7 @@ COPY public ./public
 COPY writable ./writable
 COPY tests ./tests
 COPY frontend ./frontend
-COPY spark composer.json composer.lock phpunit.xml* preload.php ./
+COPY spark composer.json composer.lock phpunit.xml* preload.php LICENSE THIRD_PARTY_NOTICES.md ./
 
 RUN composer install --prefer-dist --no-interaction --no-progress \
     && cd frontend \
@@ -102,7 +102,7 @@ COPY --from=frontend /build/frontend/public/service-worker.js ./public/service-w
 COPY app ./app
 COPY public ./public
 COPY writable ./writable
-COPY spark composer.json preload.php ./
+COPY spark composer.json preload.php LICENSE THIRD_PARTY_NOTICES.md ./
 
 RUN mkdir -p writable/cache writable/debugbar writable/logs writable/session writable/uploads \
     && chown -R www-data:www-data writable
