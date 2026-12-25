@@ -90,6 +90,16 @@ Open `APP_BASE_URL/login`.
 
 If no admin exists yet, first login bootstraps admin from env. No default password exists.
 
+### Reset Admin Password
+
+`ISMENOS_ADMIN_*` values are used only to create the admin. Changing them later does not change the password. To set a new one:
+
+```sh
+docker compose exec app php spark ismenos:reset-admin-password
+```
+
+The command asks for the new password twice (at least 12 characters) and signs out all sessions. For scripts, pipe the password on stdin with `docker compose exec -T app ...`; it is not accepted as an argument.
+
 ## Reverse Proxy
 
 Put HTTPS reverse proxy in front of ISMENOS app port.
@@ -303,6 +313,6 @@ git.example.com/example/ismenos:<tag>
 - `/app` and `/api/*` require admin login
 - `/health` and `/s/{token}` stay public
 - API writes require CSRF protection
+- login allows 10 attempts per client IP, then one more every 30 seconds; behind a proxy, set `APP_PROXY_IPS` or all clients share one limit
 - API writes and NFC scans are rate-limited
 - public NFC pages are intentionally minimal and do not expose admin controls
-- login allows 10 attempts per client IP, then one more every 30 seconds; behind a proxy, set `APP_PROXY_IPS` or all clients share one limit

@@ -19,6 +19,8 @@ Use real deploy where possible. Prefer real phones, real browsers, and pinned pr
 - [ ] Login page opens at `/login`.
 - [ ] First admin bootstrap works from env when DB has no admin.
 - [ ] Existing admin login works after restart.
+- [ ] Repeated failed logins show the "Too many login attempts" page.
+- [ ] `ismenos:reset-admin-password` changes the password and signs out existing sessions.
 - [ ] `/app` requires session login.
 - [ ] `/api/*` requires session login.
 

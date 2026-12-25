@@ -3,12 +3,16 @@
 namespace App\Services;
 
 use App\Models\UserModel;
+use App\Exceptions\NotFoundException;
 use CodeIgniter\Session\Session;
+use InvalidArgumentException;
+use RuntimeException;
 
 class AuthService
 {
     public const SESSION_USER_ID = 'ismenos_auth_user_id';
     public const SESSION_IS_ADMIN = 'ismenos_auth_is_admin';
+    public const MIN_PASSWORD_LENGTH = 12;
 
     private string $lastError = 'Invalid login.';
 
@@ -139,6 +143,41 @@ class AuthService
         }
 
         $this->users->insert($payload, true);
+    }
+
+    /**
+     * Sets a new admin password and signs out every existing session.
+     *
+     * @return string login name of the updated admin
+     */
+    public function resetAdminPassword(string $password): string
+    {
+        if (mb_strlen($password) < self::MIN_PASSWORD_LENGTH) {
+            throw new InvalidArgumentException(sprintf('Password must be at least %d characters.', self::MIN_PASSWORD_LENGTH));
+        }
+
+        $admin = $this->configuredAdmin();
+        if ($admin === null) {
+            throw new NotFoundException('No admin account exists yet. The first login creates it from the ISMENOS_ADMIN_* environment values.');
+        }
+
+        if (! $this->users->update((int) $admin['id'], ['password_hash' => password_hash($password, PASSWORD_DEFAULT)])) {
+            throw new RuntimeException('Failed to save the new password.');
+        }
+
+        $this->destroyAllSessions();
+
+        return (string) $admin['login_name'];
+    }
+
+    private function destroyAllSessions(): void
+    {
+        $config = config('Session');
+        foreach (glob($config->savePath . '/' . $config->cookieName . '*') ?: [] as $file) {
+            if (! @unlink($file) && is_file($file)) {
+                throw new RuntimeException('Password changed, but some sessions could not be signed out. Check permissions on the session directory and run the command again.');
+            }
+        }
     }
 
     private function configuredAdmin(): ?array
