@@ -97,6 +97,12 @@ class StatsService
         }
 
         foreach ($events as $event) {
+            // An undo is timestamped when it happens, possibly days after the intake, so skip
+            // both halves of the pair instead of netting them on different days.
+            if (! empty($event['undone_at']) || ! empty($event['undo_of_event_id'])) {
+                continue;
+            }
+
             $localDate = (new DateTimeImmutable($event['event_time'], new DateTimeZone('UTC')))
                 ->setTimezone($tz)
                 ->format('Y-m-d');
@@ -108,9 +114,7 @@ class StatsService
             $days[$localDate]['volume_ml'] += (int) $event['volume_ml'];
             $days[$localDate]['effective_volume_ml'] += (int) $event['effective_volume_ml'];
 
-            if ((int) $event['volume_ml'] > 0 && empty($event['undone_at'])) {
-                $days[$localDate]['event_count']++;
-            }
+            $days[$localDate]['event_count']++;
         }
 
         foreach ($days as &$day) {

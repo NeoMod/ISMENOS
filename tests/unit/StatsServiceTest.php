@@ -88,6 +88,35 @@ final class StatsServiceTest extends CIUnitTestCase
         $this->assertSame(0, $summary['days'][0]['event_count']);
         $this->assertCount(2, $summary['events']);
     }
+
+    public function testUndoOnLaterDayCorrectsOriginalDayOnly(): void
+    {
+        $event = static fn (int $id, string $time, int $volume, ?int $undoOf = null, ?string $undoneAt = null): array => [
+            'id' => $id,
+            'user_id' => 1,
+            'event_time' => $time,
+            'volume_ml' => $volume,
+            'effective_volume_ml' => $volume,
+            'undo_of_event_id' => $undoOf,
+            'undone_at' => $undoneAt,
+        ];
+        $service = new StatsService(
+            new FakeIntakeServiceForStats([
+                $event(1, '2026-04-25 23:50:00', 500, null, '2026-04-26 00:05:00'),
+                $event(2, '2026-04-26 00:05:00', -500, 1),
+                $event(3, '2026-04-26 08:00:00', 700),
+            ]),
+            new NullDailyGoalModel(),
+            new InMemoryStatsUserModel(),
+        );
+
+        $summary = $service->rangeSummary(1, '2026-04-25', '2026-04-26');
+
+        $this->assertSame([0, 700], array_column($summary['days'], 'volume_ml'));
+        $this->assertSame([0, 700], array_column($summary['days'], 'effective_volume_ml'));
+        $this->assertSame([0, 1], array_column($summary['days'], 'event_count'));
+        $this->assertSame(700, $summary['totals']['volume_ml']);
+    }
 }
 
 final class FakeIntakeServiceForStats extends IntakeService

@@ -121,7 +121,7 @@ List responses omit stored key material and return subscription metadata only.
 }
 ```
 
-Dashboard totals are derived from `intake_events`. Undo creates a linked negative event and keeps the original row.
+Dashboard totals are derived from `intake_events`. Undo creates a linked negative event and keeps the original row. Totals exclude both events, so an undo corrects the day the drink was logged, whenever the undo happens.
 Undo is idempotent and DB-guarded: repeated or concurrent undo requests return existing linked undo event instead of double-subtracting totals.
 Intake events are append-only. Wrong event: undo it, then create correct event. Historical rows are not patched in place.
 
