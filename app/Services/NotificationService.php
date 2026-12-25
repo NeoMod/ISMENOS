@@ -22,10 +22,6 @@ class NotificationService
 
     public function sendDailySummary(int $userId): int
     {
-        if (filter_var(getenv('NOTIFICATIONS_ENABLED') ?: 'false', FILTER_VALIDATE_BOOL) !== true) {
-            return 0;
-        }
-
         $user = $this->users->find($userId) ?? [];
         $now = $this->currentTime();
         $rules = $this->rules->where('user_id', $userId)->findAll();
@@ -164,6 +160,10 @@ class NotificationService
     ): int {
         $target = $this->resolveEnabledTarget($userId, $rule);
         if ($target !== null) {
+            if (! $this->appriseEnabled()) {
+                return 0;
+            }
+
             return $this->sendApprise($target['service_url'], $title, $body) ? 1 : 0;
         }
 
@@ -177,6 +177,11 @@ class NotificationService
             'click_path' => '/app/',
             'timestamp' => $now->getTimestamp(),
         ]);
+    }
+
+    private function appriseEnabled(): bool
+    {
+        return filter_var(getenv('NOTIFICATIONS_ENABLED') ?: 'false', FILTER_VALIDATE_BOOL);
     }
 
     private function markRuleSent(int $ruleId, DateTimeImmutable $now): void

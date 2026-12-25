@@ -182,6 +182,24 @@ final class NotificationServiceTest extends CIUnitTestCase
         $this->assertCount(1, $service->pushMessages());
     }
 
+    public function testDisabledAppriseTransportStillAllowsPushRules(): void
+    {
+        putenv('NOTIFICATIONS_ENABLED=false');
+        $service = $this->makeService(
+            rules: [
+                $this->rule(targetId: 10),
+                ['id' => 21] + $this->rule(targetId: null),
+            ],
+            pushSendCount: 1,
+        );
+
+        $this->assertSame(1, $service->sendDailySummary(1));
+        $this->assertCount(0, $service->sentMessages);
+        $this->assertCount(1, $service->pushMessages());
+        $this->assertNull($service->rulesState()[0]['last_sent_at']);
+        $this->assertNotNull($service->rulesState()[1]['last_sent_at']);
+    }
+
     public function testAppriseRuleDoesNotAlsoTriggerPushDelivery(): void
     {
         $service = $this->makeService(
