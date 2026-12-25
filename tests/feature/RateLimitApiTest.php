@@ -24,6 +24,8 @@ final class RateLimitApiTest extends CIUnitTestCase
         // The shared throttler keeps the (mock) cache it was built with in an earlier test;
         // rebuild it so it uses this test's fresh cache and starts with a full bucket.
         Services::resetSingle('throttler');
+        // Freeze its clock so slow runs do not refill the bucket.
+        service('throttler')->setTestTime(time());
     }
 
     public function testNfcScanIsBlockedAfterLimitWithinWindow(): void

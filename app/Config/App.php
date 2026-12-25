@@ -210,7 +210,8 @@ class App extends BaseConfig
             $this->baseURL = rtrim($baseUrl, '/') . '/';
         }
 
-        $proxyIps = env('app.proxyIPs', env('APP_PROXY_IPS', ''));
+        // Compose always sets app.proxyIPs, so treat an empty value as unset.
+        $proxyIps = env('app.proxyIPs') ?: env('APP_PROXY_IPS', '');
         if (is_string($proxyIps) && trim($proxyIps) !== '') {
             $this->proxyIPs = $this->parseProxyIps($proxyIps);
         }
