@@ -10,11 +10,20 @@ class NfcController extends BaseController
     public function scan(string $token)
     {
         try {
-            $result = (new NfcService())->scan($token);
+            $service = new NfcService();
+            $result = $service->scan($token);
 
-            if (isset($result['redirect_url'])) {
-                return redirect()->to($result['redirect_url']);
-            }
+            // Leave the scan URL: reloading it would repeat the action.
+            return redirect()->to($result['redirect_url'] ?? $service->shortUrl($token) . '/' . $result['event']['id']);
+        } catch (Throwable $exception) {
+            return $this->errorPage($exception);
+        }
+    }
+
+    public function result(string $token, int $eventId)
+    {
+        try {
+            $result = (new NfcService())->scanResult($token, $eventId);
 
             if ($result['mode'] === 'silent_log') {
                 return view('nfc_silent', [
@@ -28,11 +37,16 @@ class NfcController extends BaseController
                 'dashboard' => $this->baseUrl('/'),
             ]);
         } catch (Throwable $exception) {
-            return $this->response->setStatusCode(404)->setBody(view('nfc_error', [
-                'message'   => $exception->getMessage(),
-                'dashboard' => $this->baseUrl('/'),
-            ]));
+            return $this->errorPage($exception);
         }
+    }
+
+    private function errorPage(Throwable $exception)
+    {
+        return $this->response->setStatusCode(404)->setBody(view('nfc_error', [
+            'message'   => $exception->getMessage(),
+            'dashboard' => $this->baseUrl('/'),
+        ]));
     }
 
     private function baseUrl(string $path): string

@@ -72,10 +72,7 @@ class NfcService
 
     public function scan(string $token): array
     {
-        $tag = $this->nfcTags->findByToken($token);
-        if ($tag === null || (int) $tag['is_enabled'] !== 1) {
-            throw new NotFoundException('NFC tag not found or disabled.');
-        }
+        $tag = $this->requireEnabledTag($token);
 
         $this->nfcTags->update((int) $tag['id'], ['last_scanned_at' => gmdate('Y-m-d H:i:s')]);
 
@@ -109,6 +106,30 @@ class NfcService
             'tag'   => $this->publicTag($tag),
             'event' => $event,
         ];
+    }
+
+    /**
+     * Read-only view of an earlier scan by this tag, so its page can be reloaded without acting again.
+     */
+    public function scanResult(string $token, int $eventId): array
+    {
+        $tag = $this->requireEnabledTag($token);
+        $event = $this->intakeService->eventWithRelations($eventId);
+        if ((int) $event['nfc_tag_id'] !== (int) $tag['id']) {
+            throw new NotFoundException('Intake event not found.');
+        }
+
+        return ['mode' => $tag['mode'], 'event' => $event];
+    }
+
+    private function requireEnabledTag(string $token): array
+    {
+        $tag = $this->nfcTags->findByToken($token);
+        if ($tag === null || (int) $tag['is_enabled'] !== 1) {
+            throw new NotFoundException('NFC tag not found or disabled.');
+        }
+
+        return $tag;
     }
 
     public function shortUrl(string $token): string

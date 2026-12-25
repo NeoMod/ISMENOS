@@ -31,6 +31,7 @@ Use real deploy where possible. Prefer real phones, real browsers, and pinned pr
 - [ ] Android-written tag scans reliably.
 - [ ] `silent_log` shows minimal page and returns to dashboard.
 - [ ] `confirmation_page` shows logged amount and dashboard link.
+- [ ] Reloading the confirmation page does not log again; a new tap does.
 - [ ] `dashboard_redirect` redirects correctly.
 - [ ] `custom_url_redirect` redirects correctly.
 - [ ] Disabled tag fails safely.

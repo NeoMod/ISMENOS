@@ -168,6 +168,7 @@ Containers cannot be used for intake until `capacity_ml` is set and `is_enabled=
 - `PATCH /api/nfc-tags/{id}`
 - `DELETE /api/nfc-tags/{id}`
 - `GET /s/{token}`
+- `GET /s/{token}/{eventId}` (read-only scan result)
 
 Create NFC tag:
 

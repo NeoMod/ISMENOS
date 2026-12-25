@@ -19,6 +19,8 @@ Never encode user id, volume, drink type, or action metadata into URL. Server re
 
 - route is `GET /s/{token}`
 - route stays public for low-friction scans
+- each scan acts once, then redirects to read-only `GET /s/{token}/{eventId}`; reloading that page never logs or undoes again
+- result page shows only events created by the same tag
 - public NFC pages are intentionally minimal
 - public NFC pages do not expose admin controls or protected APIs
 

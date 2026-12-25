@@ -1,0 +1,91 @@
+<?php
+
+use App\Models\IntakeEventModel;
+use App\Services\NfcService;
+use CodeIgniter\Test\CIUnitTestCase;
+use CodeIgniter\Test\DatabaseTestTrait;
+use CodeIgniter\Test\FeatureTestTrait;
+
+/**
+ * @internal
+ */
+final class NfcScanReloadTest extends CIUnitTestCase
+{
+    use DatabaseTestTrait;
+    use FeatureTestTrait;
+
+    protected $namespace = 'App';
+    protected $basePath = APPPATH . 'Database';
+    protected $seed = '';
+
+    public function testReloadingResultPageDoesNotRepeatAction(): void
+    {
+        foreach (['confirmation_page', 'silent_log'] as $mode) {
+            $before = $this->eventCount();
+            $path = $this->scan($this->createTag(['mode' => $mode]));
+            $this->assertSame($before + 1, $this->eventCount(), $mode);
+
+            for ($i = 0; $i < 3; $i++) {
+                $page = $this->call('GET', $path);
+                $page->assertStatus(200);
+                $this->assertStringContainsString('250 ml', (string) $page->response()->getBody());
+            }
+
+            $this->assertSame($before + 1, $this->eventCount(), $mode);
+        }
+    }
+
+    public function testReloadingUndoResultDoesNotUndoAnotherDrink(): void
+    {
+        $logTag = $this->createTag();
+        $this->scan($logTag);
+        $this->scan($logTag);
+        $path = $this->scan($this->createTag(['action_type' => 'undo_last']));
+        $afterUndo = $this->eventCount();
+
+        $this->call('GET', $path)->assertStatus(200);
+        $this->call('GET', $path)->assertStatus(200);
+
+        $this->assertSame($afterUndo, $this->eventCount());
+    }
+
+    public function testEachRealScanStillLogs(): void
+    {
+        $token = $this->createTag();
+        $before = $this->eventCount();
+
+        $this->assertNotSame($this->scan($token), $this->scan($token));
+        $this->assertSame($before + 2, $this->eventCount());
+    }
+
+    public function testResultPageRejectsEventsFromOtherTags(): void
+    {
+        $eventId = basename($this->scan($this->createTag()));
+
+        $this->call('GET', 's/' . $this->createTag() . '/' . $eventId)->assertStatus(404);
+        $this->call('GET', 's/unknown-token/' . $eventId)->assertStatus(404);
+    }
+
+    /**
+     * @param array<string, mixed> $override
+     */
+    private function createTag(array $override = []): string
+    {
+        return (new NfcService())->create(1, $override + ['label' => 'Glass', 'volume_ml' => 250, 'drink_type_id' => 1])['token'];
+    }
+
+    private function scan(string $token): string
+    {
+        $result = $this->call('GET', 's/' . $token);
+        $result->assertRedirect();
+        $path = ltrim((string) parse_url((string) $result->getRedirectUrl(), PHP_URL_PATH), '/');
+        $this->assertStringStartsWith('s/' . $token . '/', $path);
+
+        return $path;
+    }
+
+    private function eventCount(): int
+    {
+        return (new IntakeEventModel())->countAllResults();
+    }
+}

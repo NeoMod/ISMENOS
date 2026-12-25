@@ -154,7 +154,9 @@ final class AuthBoundaryTest extends CIUnitTestCase
             'drink_type_id' => 1,
         ]);
 
-        $result = $this->call('GET', 's/' . (string) ($tag['token'] ?? 'missing'));
+        $scan = $this->call('GET', 's/' . (string) ($tag['token'] ?? 'missing'));
+        $scan->assertRedirect();
+        $result = $this->call('GET', ltrim((string) parse_url((string) $scan->getRedirectUrl(), PHP_URL_PATH), '/'));
 
         $result->assertStatus(200);
         $body = (string) $result->response()->getBody();

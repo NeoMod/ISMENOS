@@ -12,6 +12,7 @@ $routes->post('/login', 'AuthController::login', ['filter' => 'loginRateLimit:lo
 $routes->get('/logout', 'AuthController::logout');
 $routes->get('/app', 'AppShellController::index', ['filter' => 'authSession']);
 $routes->get('/s/(:segment)', 'NfcController::scan/$1', ['filter' => 'rateLimit:nfc-scan,30,60']);
+$routes->get('/s/(:segment)/(:num)', 'NfcController::result/$1/$2', ['filter' => 'rateLimit:nfc-result,60,60']);
 
 $routes->group('api', ['filter' => 'authSession'], static function ($routes) {
     $routes->get('me', 'Api\ProfileController::show');
