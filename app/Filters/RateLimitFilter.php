@@ -17,15 +17,7 @@ class RateLimitFilter implements FilterInterface
         $key = $this->throttleKey((string) $bucket, (string) $ip);
 
         if (! service('throttler')->check($key, $limit, $seconds)) {
-            return service('response')
-                ->setStatusCode(429)
-                ->setJSON([
-                    'ok'    => false,
-                    'error' => [
-                        'code'    => 'rate_limited',
-                        'message' => 'Too many requests. Try again later.',
-                    ],
-                ]);
+            return $this->blockedResponse();
         }
 
         return null;
@@ -34,6 +26,19 @@ class RateLimitFilter implements FilterInterface
     public function after(RequestInterface $request, ResponseInterface $response, $arguments = null)
     {
         return null;
+    }
+
+    protected function blockedResponse(): ResponseInterface
+    {
+        return service('response')
+            ->setStatusCode(429)
+            ->setJSON([
+                'ok'    => false,
+                'error' => [
+                    'code'    => 'rate_limited',
+                    'message' => 'Too many requests. Try again later.',
+                ],
+            ]);
     }
 
     protected function throttleKey(string $bucket, string $ip): string

@@ -15,6 +15,7 @@ final class RateLimitApiTest extends CIUnitTestCase
 
     protected $migrate = true;
     protected $refresh = true;
+    protected $namespace = 'App';
     protected $seed = '';
 
     protected function setUp(): void
@@ -37,5 +38,27 @@ final class RateLimitApiTest extends CIUnitTestCase
 
         $blocked->assertStatus(429);
         $blocked->assertJSONFragment(['ok' => false, 'error' => ['code' => 'rate_limited']]);
+    }
+
+    public function testLoginIsBlockedAfterLimitWithLoginPage(): void
+    {
+        // Route filter: loginRateLimit:login,10,300
+        $attempt = fn () => $this->call('POST', 'login', [
+            csrf_token() => csrf_hash(),
+            'login_name' => 'admin',
+            'password' => 'wrong',
+        ]);
+
+        for ($i = 1; $i <= 10; $i++) {
+            $this->assertNotSame(429, $attempt()->response()->getStatusCode(), "attempt {$i} should be allowed");
+        }
+
+        $blocked = $attempt();
+
+        $blocked->assertStatus(429);
+        $body = (string) $blocked->response()->getBody();
+        $this->assertStringContainsString('Too many login attempts', $body);
+        $this->assertStringContainsString('action="/login"', $body);
+        $this->assertNotSame(429, $this->call('GET', 'login')->response()->getStatusCode());
     }
 }

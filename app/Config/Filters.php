@@ -12,6 +12,7 @@ use CodeIgniter\Filters\InvalidChars;
 use CodeIgniter\Filters\PageCache;
 use CodeIgniter\Filters\PerformanceMetrics;
 use CodeIgniter\Filters\SecureHeaders;
+use App\Filters\LoginRateLimitFilter;
 use App\Filters\RateLimitFilter;
 use App\Filters\AuthSessionFilter;
 use App\Filters\ApiCsrfFilter;
@@ -38,6 +39,7 @@ class Filters extends BaseFilters
         'pagecache'     => PageCache::class,
         'performance'   => PerformanceMetrics::class,
         'rateLimit'     => RateLimitFilter::class,
+        'loginRateLimit' => LoginRateLimitFilter::class,
         'authSession'   => AuthSessionFilter::class,
         'apiCsrf'       => ApiCsrfFilter::class,
     ];

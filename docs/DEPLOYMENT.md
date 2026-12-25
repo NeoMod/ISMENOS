@@ -305,3 +305,4 @@ git.example.com/example/ismenos:<tag>
 - API writes require CSRF protection
 - API writes and NFC scans are rate-limited
 - public NFC pages are intentionally minimal and do not expose admin controls
+- login allows 10 attempts per client IP, then one more every 30 seconds; behind a proxy, set `APP_PROXY_IPS` or all clients share one limit
