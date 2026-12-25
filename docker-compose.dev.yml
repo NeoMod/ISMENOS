@@ -2,6 +2,7 @@
 # Optional vars here use ${VAR:-default} and inherit required runtime vars from docker-compose.yml.
 services:
   app:
+    image: ismenos:dev
     build:
       context: .
       dockerfile: docker/php/Dockerfile
@@ -11,6 +12,7 @@ services:
     volumes:
       - ./:/var/www/html
       - ismenos-dev-writable:/var/www/html/writable
+      - ismenos-frontend-node-modules:/var/www/html/frontend/node_modules
 
   db:
     volumes:
@@ -22,6 +24,7 @@ services:
 
   frontend:
     profiles: ["frontend"]
+    image: ismenos:dev
     build:
       context: .
       dockerfile: docker/php/Dockerfile
@@ -30,7 +33,7 @@ services:
     environment:
       VITE_API_PROXY_TARGET: ${VITE_API_PROXY_TARGET:-http://app}
       CHOKIDAR_USEPOLLING: ${CHOKIDAR_USEPOLLING:-true}
-    command: bash -lc "npm --prefix frontend install && npm --prefix frontend run dev -- --host 0.0.0.0 --port 5173"
+    command: bash -lc "npm --prefix frontend ci && npm --prefix frontend run dev -- --host 0.0.0.0 --port 5173"
     ports:
       - "${ISMENOS_FRONTEND_PORT:-5173}:5173"
     volumes:

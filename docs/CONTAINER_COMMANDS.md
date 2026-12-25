@@ -21,8 +21,12 @@ CodeIgniter itself is the `codeigniter4/framework` Composer package (not vendore
 ## Frontend Dependencies
 
 ```sh
-docker compose -f docker-compose.yml -f docker-compose.dev.yml run --rm --no-deps app npm --prefix frontend install
+docker compose -f docker-compose.yml -f docker-compose.dev.yml run --rm --no-deps app npm --prefix frontend ci
 ```
+
+`npm ci` installs exactly what `frontend/package-lock.json` lists. To add or upgrade a package, run `npm --prefix frontend install <package>` the same way and commit both `package.json` and `package-lock.json`.
+
+Container frontend packages live in a Docker volume, separate from any host `frontend/node_modules`.
 
 ## PHP Syntax/Lint
 
@@ -60,11 +64,10 @@ docker compose -f docker-compose.yml -f docker-compose.dev.yml --profile fronten
 
 ## Frontend Smoke Tests
 
-Install Chromium once, then run Playwright smoke suite:
+Install Chromium and run the Playwright smoke suite in one container (`--rm` discards the browser afterwards):
 
 ```sh
-docker compose -f docker-compose.yml -f docker-compose.dev.yml run --rm --no-deps app npm --prefix frontend exec playwright install --with-deps chromium
-docker compose -f docker-compose.yml -f docker-compose.dev.yml run --rm --no-deps app npm --prefix frontend run test:smoke
+docker compose -f docker-compose.yml -f docker-compose.dev.yml run --rm --no-deps app bash -lc 'cd frontend && npx playwright install --with-deps chromium && npm run test:smoke'
 ```
 
 ## Docker Image Build Test
@@ -130,7 +133,7 @@ Production compose can opt into startup migrations with `AUTO_MIGRATE=true`, but
 
 ```sh
 docker compose -f docker-compose.yml -f docker-compose.dev.yml run --rm --no-deps app composer install --no-interaction --prefer-dist
-docker compose -f docker-compose.yml -f docker-compose.dev.yml run --rm --no-deps app npm --prefix frontend install
+docker compose -f docker-compose.yml -f docker-compose.dev.yml run --rm --no-deps app npm --prefix frontend ci
 docker compose -f docker-compose.yml -f docker-compose.dev.yml run --rm --no-deps app bash -lc 'find app public tests -name "*.php" -print0 | xargs -0 -n1 php -l'
 docker compose -f docker-compose.yml -f docker-compose.dev.yml run --rm --no-deps app ./vendor/bin/phpunit
 docker compose -f docker-compose.yml -f docker-compose.dev.yml run --rm --no-deps app npm --prefix frontend run typecheck

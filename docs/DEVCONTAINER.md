@@ -12,11 +12,11 @@ Use Dev Containers to avoid host PHP, Composer, Node, npm, or database client in
    ```
 4. In VS Code, run `Dev Containers: Reopen in Container`.
 
-VS Code builds `docker-compose.dev.yml`, starts `app`, `db`, and `apprise`, then runs:
+VS Code builds the `dev` image from `docker-compose.yml` plus `docker-compose.dev.yml`, starts `app`, `db`, and `apprise`, then runs:
 
 ```sh
 composer install --no-interaction --prefer-dist
-npm --prefix frontend install
+npm --prefix frontend ci
 ```
 
 App URL:
@@ -32,7 +32,7 @@ Run commands inside VS Code terminal after container opens:
 ```sh
 php -v
 composer install --no-interaction --prefer-dist
-npm --prefix frontend install
+npm --prefix frontend ci
 php spark migrate --all
 ./vendor/bin/phpunit
 npm --prefix frontend run typecheck
