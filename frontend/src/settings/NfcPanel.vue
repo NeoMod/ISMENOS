@@ -6,6 +6,8 @@ import { clearFieldErrors, errorDetail, flagValue, setFieldError, type FieldErro
 import { activeQuickActions, createdNfcTag, defaultDrinkTypeId, drinkTypeName, drinkTypes, drinkTypesMissing, enabledContainers, findContainer, findQuickAction, formatVolume, isPending, isSaving, nfcTags, quickActionSubtitle, runMutation } from '../store';
 import SettingsCard from './SettingsCard.vue';
 import CarouselSelect from '../components/CarouselSelect.vue';
+import SweepButton from '../components/SweepButton.vue';
+import NewTagPanel from './NewTagPanel.vue';
 import SwipeRow from '../components/SwipeRow.vue';
 import HoldButton from '../components/HoldButton.vue';
 import ToggleSwitch from '../components/ToggleSwitch.vue';
@@ -152,6 +154,9 @@ function setNfcInputMode(mode: NfcInputMode) {
   nfcForm.value.container_id = null;
 }
 
+const created = ref(false);
+let createdTimer = 0;
+
 async function createNfcTag() {
   if (!validateNfcForm()) {
     return;
@@ -178,6 +183,9 @@ async function createNfcTag() {
 
   if (success) {
     clearFieldErrors(nfcErrors);
+    created.value = true;
+    window.clearTimeout(createdTimer);
+    createdTimer = window.setTimeout(() => { created.value = false; }, 1800);
   }
 }
 
@@ -266,16 +274,14 @@ watch(defaultDrinkTypeId, (id) => {
         aria-label="Custom URL"
       >
       <p v-if="nfcErrors.custom_url" class="text-sm font-medium text-rose-700 dark:text-rose-300">{{ nfcErrors.custom_url }}</p>
-      <button class="tap flex w-full items-center justify-center gap-2 rounded-lg bg-ink px-4 font-bold text-white disabled:cursor-not-allowed disabled:opacity-50 dark:bg-water" type="submit" :disabled="isSaving">
-        <Plus class="h-5 w-5" />
-        {{ isPending('create-nfc-tag') ? 'Creating…' : 'Create NFC tag' }}
-      </button>
-      <div v-if="createdNfcTag" class="rounded-lg bg-slate-50 p-3 text-sm font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200" role="status">
-        <p class="text-slate-500 dark:text-slate-400">URL for "{{ createdNfcTag.label }}". Copy it now: it is shown only once and disappears when you change the form.</p>
-        <p class="mt-1 break-all">{{ createdNfcTag.short_url }}</p>
-      </div>
+      <SweepButton class="w-full" type="submit" :icon="Plus" :label="created ? 'Created' : isPending('create-nfc-tag') ? 'Creating…' : 'Create NFC tag'" :done="created" :disabled="isSaving || created" />
     </form>
-      <div class="space-y-2">
+    <Teleport to="body">
+      <Transition name="reveal">
+        <NewTagPanel v-if="createdNfcTag" :key="createdNfcTag.id" :tag="createdNfcTag" @close="createdNfcTag = null" />
+      </Transition>
+    </Teleport>
+      <div class="row-list">
         <h3 class="font-extrabold">Your tags</h3>
         <p v-if="!nfcTags.length" class="rounded-xl bg-slate-50 px-3 py-4 text-sm font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400">No tags yet.</p>
         <p v-else class="touch-only text-xs font-semibold text-slate-500 dark:text-slate-400">Swipe a row left to delete it.</p>

@@ -475,7 +475,7 @@ test('app loads and today page visible', async ({ page }) => {
   await page.goto('/');
 
   await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Glass' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Glass/ })).toBeVisible();
   await expect(page.getByText('Daily progress')).toHaveCount(0);
   await expect(page.getByText(/% of 2,000 ml|% of 2000 ml/)).toBeVisible();
 });
@@ -539,7 +539,7 @@ test('loading state shows no demo values and empty api resolves to zero state', 
   releaseApi();
 
   await expect(page.getByText(/0% of 2,000 ml|0% of 2000 ml/)).toBeVisible();
-  await expect(page.getByText('No events yet')).toBeVisible();
+  await expect(page.getByText('Nothing logged yet today')).toBeVisible();
 
   await page.getByRole('button', { name: 'Stats' }).click();
   await expect(page.getByRole('heading', { name: 'Last 7 days' })).toBeVisible();
@@ -657,7 +657,9 @@ test('stats chart draws, explains a day on hover, and follows the chosen range',
   await page.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.5);
   await expect(chart.getByText(/ml of 2,000 ml/)).toBeVisible();
 
-  await page.getByRole('group', { name: 'Stats range' }).getByRole('button', { name: '30 days' }).click();
+  await page.getByRole('button', { name: /^Stats range/ }).click();
+  await page.getByRole('dialog', { name: 'Stats range' }).getByText('30 days').click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Last 30 days' })).toBeVisible();
   const query = new URL(requested.filter((url) => url.includes('/api/history?')).at(-1)!).searchParams;
   expect((Date.parse(query.get('end')!) - Date.parse(query.get('start')!)) / 86_400_000).toBe(29);
@@ -772,17 +774,20 @@ test('quiet hours can be set past midnight and turned off', async ({ page }) => 
     return fulfillJson(route, apiOk({ profile: sent.at(-1) }));
   });
   await page.goto('/#/settings/notifications/schedule');
-  const card = page.getByRole('region', { name: 'Quiet hours' });
-  const quiet = card.getByRole('switch', { name: 'Quiet hours enabled' });
+  const quiet = page.getByRole('checkbox', { name: 'Quiet hours' });
+  const dialog = page.getByRole('dialog', { name: 'Quiet hours' });
   await quiet.click();
-  await expect(quiet).toBeChecked();
-  await card.getByRole('button', { name: /^Quiet from/ }).click();
-  await card.getByRole('button', { name: 'Quiet from hour 23' }).click();
-  await card.getByRole('button', { name: 'Save quiet hours' }).click();
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(quiet).not.toBeChecked();
+  await quiet.click();
+  await dialog.getByRole('button', { name: /^Quiet from/ }).click();
+  await dialog.getByRole('button', { name: 'Quiet from hour 23' }).click();
+  await dialog.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByRole('status').getByText('Quiet from 23:00 to 07:00.')).toBeVisible();
+  await expect(quiet).toBeChecked();
   await quiet.click();
   await expect(quiet).not.toBeChecked();
-  expect(sent).toEqual([{ quiet_start: '22:00', quiet_end: '07:00' }, { quiet_start: '23:00', quiet_end: '07:00' }, { quiet_start: null, quiet_end: null }]);
+  expect(sent).toEqual([{ quiet_start: '23:00', quiet_end: '07:00' }, { quiet_start: null, quiet_end: null }]);
 });
 
 test('desktop settings menu opens over the page without moving it', async ({ page }) => {
@@ -881,7 +886,6 @@ test('settings opens every page from its menu', async ({ page }) => {
   await expect(pushDevices.getByRole('button', { name: 'Subscribe this device', exact: true })).toBeVisible();
   await expect(pushDevices.getByText('Permission', { exact: true })).toBeVisible();
   await expect(pushDevices.getByText('This device', { exact: true })).toBeVisible();
-  await expect(pushDevices.getByText('Account subscriptions')).toBeVisible();
 
   await page.reload();
   await expect(pushDevices).toBeVisible();
@@ -1341,6 +1345,8 @@ test('container management supports create edit delete flow', async ({ page }) =
   await page.getByRole('button', { name: 'Settings' }).click();
   const containersCard = await openSettingsSection(page, 'Containers');
 
+  await expect(containersCard.getByLabel('Name')).toHaveCount(0);
+  await containersCard.getByRole('button', { name: 'New container' }).click();
   await containersCard.getByLabel('Name').fill('Mug');
   await containersCard.getByLabel('Container capacity').fill('355');
   await containersCard.getByRole('button', { name: 'Create' }).click();
@@ -1432,11 +1438,20 @@ test('nfc tag url clears on form change, and tags can be turned off and deleted'
   await nfc.getByLabel('NFC mode').selectOption('dashboard_redirect');
   await expect(nfc.getByText('Runs the action, then opens the dashboard straight away.')).toBeVisible();
   await nfc.getByRole('button', { name: 'Create NFC tag' }).click();
-  await expect(nfc.getByText('https://water.test/s/abc')).toBeVisible();
+  const address = page.getByRole('region', { name: 'Address of Desk glass' });
+  await expect(address.getByLabel('Tag address')).toHaveValue('https://water.test/s/abc');
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await address.getByRole('button', { name: 'Copy' }).click();
+  await expect(address.getByRole('button', { name: 'Copied' })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('https://water.test/s/abc');
+  // Closes by itself shortly after copying.
+  await expect(address).toHaveCount(0);
+  await nfc.getByRole('button', { name: 'Create NFC tag' }).click();
+  await expect(address).toBeVisible();
   await expect(nfc.getByText('Dashboard · Log · On')).toBeVisible();
 
   await nfc.getByLabel('NFC mode').selectOption('silent_log');
-  await expect(nfc.getByText('https://water.test/s/abc')).toHaveCount(0);
+  await expect(address).toHaveCount(0);
 
   const tagSwitch = nfc.getByRole('switch', { name: 'Desk glass enabled' });
   await expect(tagSwitch).toBeChecked();
@@ -1513,6 +1528,7 @@ test('drink type management supports create edit delete flow', async ({ page }) 
   await page.getByRole('button', { name: 'Settings' }).click();
   const drinkTypesCard = await openSettingsSection(page, 'Drink types');
 
+  await drinkTypesCard.getByRole('button', { name: 'New drink type' }).click();
   await drinkTypesCard.getByLabel('Name').fill('Juice');
   await drinkTypesCard.getByLabel('Hydration factor').click();
   await drinkTypesCard.getByLabel('Hydration factor').fill('');
@@ -1667,10 +1683,10 @@ test('frontend helper sends csrf header and uses rotated token on next write', a
   });
 
   await page.goto('/');
-  await page.getByRole('button', { name: 'Glass' }).click();
+  await page.getByRole('button', { name: /^Glass/ }).click();
   await expect(page.getByText('Glass logged.')).toBeVisible();
 
-  await page.getByRole('button', { name: 'Undo last event' }).click();
+  await page.getByRole('button', { name: 'Undo last event' }).click(HOLD);
   await expect(page.getByText('Last event undone.')).toBeVisible();
 });
 
@@ -1703,9 +1719,7 @@ test('push ui shows account subscribed but current device not subscribed', async
   await expect(page.getByText('Default', { exact: true }).filter({ visible: true })).toBeVisible();
   await expect(page.getByText('This device', { exact: true })).toBeVisible();
   await expect(page.getByText('Not subscribed', { exact: true })).toBeVisible();
-  await expect(page.getByText('Account subscriptions')).toBeVisible();
-  await expect(page.getByText('1 device')).toBeVisible();
-  await expect(page.getByText('Subscribed on another device.')).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Your devices' }).getByRole('listitem')).toHaveCount(1);
   await expect(page.getByRole('button', { name: 'Subscribe this device', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Unsubscribe this device' })).toHaveCount(0);
 });
@@ -1751,8 +1765,8 @@ test('push ui shows current device subscribed and unsubscribe removes matching b
 
   await expect(page.getByText('Granted')).toBeVisible();
   await expect(page.getByText('Subscribed', { exact: true })).toBeVisible();
-  await expect(page.getByText('2 devices')).toBeVisible();
-  await expect(page.getByText('Also subscribed on 1 other device.')).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Your devices' }).getByRole('listitem')).toHaveCount(2);
+  await expect(page.getByRole('listitem').filter({ hasText: 'This device' })).toHaveCount(1);
   await expect(page.getByRole('button', { name: 'Subscribe this device', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Unsubscribe this device' })).toBeVisible();
 
@@ -1813,14 +1827,93 @@ test('remove all devices deletes all backend subscriptions and unsubscribes curr
   await page.getByRole('button', { name: 'Settings' }).click();
   await openSettingsSection(page, 'Push devices');
 
-  await expect(page.getByText('2 devices')).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Your devices' }).getByRole('listitem')).toHaveCount(2);
   await expect(page.getByRole('button', { name: 'Remove all devices' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Remove all devices' }).click(HOLD);
 
   await expect.poll(() => deleteAllCalls).toBe(1);
   await expect(page.getByText('All push subscriptions removed.').first()).toBeVisible();
-  await expect(page.getByText('No devices')).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Your devices' })).toHaveCount(0);
   await expect(page.getByText('Not subscribed', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Subscribe this device', exact: true })).toBeVisible();
+});
+
+test('quick actions are rearranged by dragging or with the keyboard, without logging a drink', async ({ page }) => {
+  const orders: number[][] = [];
+  let logged = 0;
+  let fail = false;
+  await page.route('**/api/quick-actions/order', (route) => {
+    orders.push(route.request().postDataJSON().ids);
+    return fulfillJson(route, fail ? apiError(500, 'server_error', 'x') : apiOk({ reordered: true }));
+  });
+  await page.route('**/api/intake', (route) => { logged += 1; return route.fallback(); });
+  await page.goto('/');
+  const tiles = page.locator('[data-tile]');
+  await expect(tiles.nth(1)).toBeVisible();
+  const names = async () => (await tiles.allInnerTexts()).map((text) => text.split('\n')[0]);
+  const before = await names();
+
+  const from = (await tiles.nth(0).boundingBox())!;
+  const to = (await tiles.nth(1).boundingBox())!;
+  await page.mouse.move(from.x + 30, from.y + 30);
+  await page.mouse.down();
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 });
+  await page.mouse.up();
+  await expect.poll(names).toEqual([before[1], before[0], ...before.slice(2)]);
+  await expect.poll(() => orders.length).toBe(1);
+
+  await tiles.nth(0).focus();
+  await page.keyboard.press('Alt+ArrowRight');
+  await expect.poll(names).toEqual(before);
+  await expect.poll(() => orders.length).toBe(2);
+  expect(logged).toBe(0);
+
+  // A failed save puts the tiles back.
+  fail = true;
+  await tiles.nth(0).focus();
+  await page.keyboard.press('Alt+ArrowRight');
+  await expect.poll(() => orders.length).toBe(3);
+  await expect.poll(names).toEqual(before);
+});
+
+test('undo needs a full hold, and Recent folds away by itself', async ({ page }) => {
+  await page.clock.install();
+  let undos = 0;
+  page.on('request', (request) => { if (request.url().includes('undo')) undos += 1; });
+  await page.goto('/');
+  const recent = page.getByRole('button', { name: /^Recent/ });
+  await recent.click();
+  await expect(recent).toHaveAttribute('aria-expanded', 'true');
+  await page.mouse.move(0, 0);
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+  await page.clock.fastForward(13_000);
+  await expect(recent).toHaveAttribute('aria-expanded', 'false');
+
+  const undo = page.getByRole('button', { name: 'Undo last event' });
+  await undo.hover();
+  await page.mouse.down();
+  await page.clock.fastForward(300);
+  await page.mouse.up();
+  await page.clock.fastForward(2_000);
+  expect(undos).toBe(0);
+  await page.mouse.down();
+  await page.clock.fastForward(1_200);
+  await expect(undo.getByText('Undone')).toBeVisible();
+  await page.mouse.up();
+  expect(undos).toBe(1);
+});
+
+test('phone tab bar shrinks, hides on scroll down and returns on scroll up', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 600 });
+  await page.goto('/#/settings/notifications/schedule');
+  const bar = page.locator('.phone-nav');
+  await expect(page.getByRole('region', { name: 'Schedule' })).toBeVisible();
+  await expect(bar).toHaveAttribute('data-size', 'full');
+  await page.evaluate(() => window.scrollTo(0, 60));
+  await expect(bar).toHaveAttribute('data-size', 'compact');
+  await page.evaluate(() => window.scrollTo(0, 400));
+  await expect(bar).toHaveAttribute('data-size', 'hidden');
+  await page.evaluate(() => window.scrollTo(0, 360));
+  await expect(bar).toHaveAttribute('data-size', 'full');
 });

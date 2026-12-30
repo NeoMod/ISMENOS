@@ -6,6 +6,7 @@ import { errorDetail, errorMessage } from '../forms';
 import { isPending, isSaving, runMutation } from '../store';
 import ToggleSwitch from '../components/ToggleSwitch.vue';
 import SettingsCard from './SettingsCard.vue';
+import SweepButton from '../components/SweepButton.vue';
 
 const MIN_PASSWORD_LENGTH = 12;
 
@@ -110,7 +111,7 @@ async function saveReset(person: UserAccount) {
             <input v-model="resetPassword" class="tap w-full rounded-lg border border-slate-300 bg-white px-3 dark:border-slate-700 dark:bg-slate-950" type="password" autocomplete="new-password" required :minlength="MIN_PASSWORD_LENGTH" :disabled="isSaving">
           </label>
           <p v-if="resetError" class="text-sm font-medium text-rose-700 dark:text-rose-300" role="alert">{{ resetError }}</p>
-          <button class="tap w-full rounded-lg bg-water px-4 font-bold text-white disabled:opacity-50" type="submit" :disabled="isSaving">{{ isPending('reset-user') ? 'Saving…' : 'Set password' }}</button>
+          <SweepButton class="w-full" type="submit" :label="isPending('reset-user') ? 'Saving…' : 'Set password'" :disabled="isSaving" />
         </form>
       </li>
     </ul>
@@ -133,10 +134,7 @@ async function saveReset(person: UserAccount) {
         <span class="mt-1 block text-sm font-medium text-slate-500 dark:text-slate-400">At least {{ MIN_PASSWORD_LENGTH }} characters. Ask them to change it in Profile, so only they know it.</span>
       </label>
       <p v-if="formError" class="text-sm font-medium text-rose-700 dark:text-rose-300" role="alert">{{ formError }}</p>
-      <button class="tap flex w-full items-center justify-center gap-2 rounded-lg bg-water px-4 font-bold text-white disabled:opacity-50" type="submit" :disabled="isSaving">
-        <UserPlus class="h-5 w-5" aria-hidden="true" />
-        {{ isPending('create-user') ? 'Adding…' : 'Add person' }}
-      </button>
+      <SweepButton class="w-full" type="submit" :icon="UserPlus" :label="isPending('create-user') ? 'Adding…' : 'Add person'" :disabled="isSaving" />
     </form>
   </SettingsCard>
 </template>

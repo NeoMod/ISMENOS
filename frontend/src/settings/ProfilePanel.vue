@@ -5,6 +5,7 @@ import { api, toApiError } from '../api';
 import { clearFieldErrors, errorDetail, setFieldError, type FieldErrors } from '../forms';
 import { isPending, isSaving, profile, refreshStats, runMutation } from '../store';
 import SettingsCard from './SettingsCard.vue';
+import SweepButton from '../components/SweepButton.vue';
 
 const profileErrors = ref<FieldErrors>({});
 
@@ -139,10 +140,7 @@ async function saveProfile() {
         >
         <p v-if="profileErrors.timezone" class="mt-1 text-sm font-medium text-rose-700 dark:text-rose-300">{{ profileErrors.timezone }}</p>
       </label>
-      <button class="tap flex w-full items-center justify-center gap-2 rounded-lg bg-water px-4 font-bold text-white disabled:cursor-not-allowed disabled:opacity-50" type="submit" :disabled="isSaving">
-        <Save class="h-5 w-5" />
-        {{ isPending('save-profile') ? 'Saving…' : 'Save' }}
-      </button>
+      <SweepButton class="w-full" type="submit" :icon="Save" :label="isPending('save-profile') ? 'Saving…' : 'Save'" :disabled="isSaving" />
       <a class="tap flex w-full items-center justify-center gap-2 rounded-lg border border-slate-300 px-4 font-bold dark:border-slate-700" href="/logout">
         Log out
       </a>

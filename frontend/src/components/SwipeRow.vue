@@ -61,7 +61,7 @@ async function end() {
 <template>
   <div
     ref="root"
-    class="relative touch-pan-y rounded-xl"
+    class="swipe-row relative touch-pan-y rounded-xl"
     :class="{ 'overflow-hidden': shift !== 0 }"
     @pointerdown="begin"
     @pointermove="move"

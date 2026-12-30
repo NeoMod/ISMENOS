@@ -13,7 +13,6 @@ import PasswordPanel from '../settings/PasswordPanel.vue';
 import PeoplePanel from '../settings/PeoplePanel.vue';
 import ProfilePanel from '../settings/ProfilePanel.vue';
 import PushDevicesPanel from '../settings/PushDevicesPanel.vue';
-import QuietHoursPanel from '../settings/QuietHoursPanel.vue';
 import QuickActionsPanel from '../settings/QuickActionsPanel.vue';
 import SchedulePanel from '../settings/SchedulePanel.vue';
 
@@ -61,12 +60,12 @@ const panel = computed(() => group.value.pages.find((entry) => entry.value === p
   <div class="lg:flex lg:items-start lg:gap-6">
     <!-- On desktop the menu keeps only its icons' width; opening it covers the page instead of moving it. -->
     <div class="lg:sticky lg:top-8 lg:z-20 lg:h-[22rem] lg:w-[4.5rem] lg:shrink-0" :class="{ 'hidden lg:block': !menuOnly }">
-      <nav class="settings-rail space-y-2 lg:absolute lg:left-0 lg:top-0 lg:space-y-1 lg:rounded-2xl lg:border lg:border-slate-200 lg:bg-white lg:p-2 lg:shadow-calm lg:dark:border-slate-800 lg:dark:bg-slate-900" aria-label="Settings">
+      <nav class="settings-rail space-y-2 lg:absolute lg:left-0 lg:top-0 lg:space-y-1 lg:rounded-2xl lg:border lg:border-slate-200 lg:bg-white/75 lg:p-2 lg:shadow-calm lg:backdrop-blur-xl lg:backdrop-saturate-150 lg:dark:border-slate-700 lg:dark:bg-slate-900/75" aria-label="Settings">
         <button
           v-for="item in groups"
           :key="item.id"
           class="tap flex w-full items-center gap-4 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-left lg:rounded-xl lg:border-0 lg:px-4 dark:border-slate-800 dark:bg-slate-900"
-          :class="item.id === group.id ? 'lg:bg-water lg:text-white lg:dark:bg-water' : 'lg:hover:bg-slate-100 lg:dark:hover:bg-slate-800'"
+          :class="item.id === group.id ? 'lg:bg-water lg:text-white lg:dark:bg-water' : 'lg:bg-transparent lg:hover:bg-slate-200/70 lg:dark:bg-transparent lg:dark:hover:bg-slate-800'"
           type="button"
           :aria-current="!menuOnly && item.id === group.id ? 'page' : undefined"
           @click="goTo('settings', item.pages[0].value)"
@@ -86,7 +85,7 @@ const panel = computed(() => group.value.pages.find((entry) => entry.value === p
         <ChevronLeft class="h-5 w-5" aria-hidden="true" />
         All settings
       </button>
-      <CarouselSelect v-if="group.pages.length > 1" class="w-full lg:max-w-2xl" :model-value="page" :options="group.pages" :label="group.label" @update:model-value="goTo('settings', $event)" />
+      <CarouselSelect v-if="group.pages.length > 1" class="mx-auto w-full lg:max-w-2xl" :model-value="page" :options="group.pages" :label="group.label" @update:model-value="goTo('settings', $event)" />
       <div v-if="group.id === 'notifications' && notificationSettingsError" class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100" role="alert">
         {{ notificationSettingsError }}
       </div>
@@ -98,7 +97,6 @@ const panel = computed(() => group.value.pages.find((entry) => entry.value === p
         <PasswordPanel />
       </div>
       <component :is="panel" v-else />
-      <QuietHoursPanel v-if="page === 'notifications/schedule'" />
     </div>
   </div>
 </template>

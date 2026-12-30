@@ -4,6 +4,7 @@ import { api, toApiError } from '../api';
 import { errorDetail } from '../forms';
 import { account, isPending, isSaving, runMutation } from '../store';
 import SettingsCard from './SettingsCard.vue';
+import SweepButton from '../components/SweepButton.vue';
 
 const form = ref({ current: '', next: '', repeat: '' });
 const error = ref('');
@@ -42,7 +43,7 @@ async function save() {
         <input v-model="form[field[0]]" class="tap w-full rounded-lg border border-slate-300 bg-white px-3 dark:border-slate-700 dark:bg-slate-950" type="password" :autocomplete="field[2]" required :minlength="field[0] === 'current' ? undefined : 12" :disabled="isSaving">
       </label>
       <p v-if="error" class="text-sm font-medium text-rose-700 dark:text-rose-300" role="alert">{{ error }}</p>
-      <button class="tap w-full rounded-lg border border-slate-300 px-4 font-bold disabled:opacity-50 dark:border-slate-700" type="submit" :disabled="isSaving">{{ isPending('change-password') ? 'Saving…' : 'Change password' }}</button>
+      <SweepButton class="w-full" type="submit" :label="isPending('change-password') ? 'Saving…' : 'Change password'" :disabled="isSaving" />
     </form>
   </SettingsCard>
 </template>

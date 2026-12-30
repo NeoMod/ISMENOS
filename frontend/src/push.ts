@@ -14,19 +14,8 @@ export const pushPermission = ref<PushPermissionState>('unsupported');
 export const pushConfigured = computed(() => Boolean(pushConfig.value?.enabled && pushConfig.value.public_key));
 export const pushCurrentEndpoint = computed(() => pushDeviceSubscription.value?.endpoint ?? null);
 
-export const pushCurrentBackendSubscription = computed(() => (
-  pushCurrentEndpoint.value
-    ? pushSubscriptions.value.find((item) => item.endpoint === pushCurrentEndpoint.value) ?? null
-    : null
-));
-
 export const pushDeviceIsSubscribed = computed(() => pushDeviceSubscription.value !== null);
 export const pushAccountSubscriptionCount = computed(() => pushSubscriptions.value.length);
-
-export const pushOtherDeviceCount = computed(() => Math.max(
-  pushAccountSubscriptionCount.value - (pushCurrentBackendSubscription.value ? 1 : 0),
-  0,
-));
 
 export const pushPermissionLabel = computed(() => {
   if (pushPermission.value === 'unsupported') return 'Unsupported';
@@ -34,28 +23,6 @@ export const pushPermissionLabel = computed(() => {
 });
 
 export const pushDeviceLabel = computed(() => (pushDeviceIsSubscribed.value ? 'Subscribed' : 'Not subscribed'));
-
-export const pushAccountLabel = computed(() => {
-  if (pushAccountSubscriptionCount.value === 0) return 'No devices';
-  return pushAccountSubscriptionCount.value === 1 ? '1 device' : `${pushAccountSubscriptionCount.value} devices`;
-});
-
-export const pushOtherDevicesLabel = computed(() => {
-  if (pushOtherDeviceCount.value === 0) return 'No other devices';
-  return pushOtherDeviceCount.value === 1 ? '1 other device' : `${pushOtherDeviceCount.value} other devices`;
-});
-
-export const pushAccountNotice = computed(() => {
-  if (!pushDeviceIsSubscribed.value && pushAccountSubscriptionCount.value > 0) {
-    return 'Subscribed on another device.';
-  }
-
-  if (pushDeviceIsSubscribed.value && pushOtherDeviceCount.value > 0) {
-    return `Also subscribed on ${pushOtherDevicesLabel.value.toLowerCase()}.`;
-  }
-
-  return '';
-});
 
 // Push guards carry user-facing guidance; a plain Error would be masked as a generic message by toApiError.
 export function pushFailure(message: string): ApiError {

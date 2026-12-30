@@ -97,6 +97,8 @@ Apprise and browser push are separate transports.
 - Container Quick Actions log saved container capacity
 - Quick Action form uses one source of truth at a time, not both volume and container together
 - Reminders arrive only when you are behind an even pace towards your target and have not logged a drink for the chosen time, and only between the hours you set, which may run past midnight for night shifts
+- Undo on Today needs a press and hold; quick log tiles can be rearranged by holding and dragging, or with Alt and the arrow keys
+- A new NFC tag's address floats above the page with a Copy button and closes by itself; it cannot be shown again, because only a hash is stored
 - Quiet hours hold back every reminder; daily summaries still arrive at their own time
 - Reminders and daily summaries can deliver through Browser Push or an Apprise target
 - Each one has a Send test button and shows why it cannot be delivered

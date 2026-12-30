@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref } from 'vue';
-import { AlarmClock, ClipboardList, Pencil, Repeat, Save, Send, Trash2 } from 'lucide-vue-next';
+import { AlarmClock, ClipboardList, Pencil, Repeat, Save, Send, Trash2, X } from 'lucide-vue-next';
 import { api, toApiError, type NotificationRule } from '../api';
 import { formatSentAt } from '../format';
 import { errorDetail } from '../forms';
@@ -11,11 +11,13 @@ import HoldButton from '../components/HoldButton.vue';
 import AccordionField from '../components/AccordionField.vue';
 import CarouselSelect from '../components/CarouselSelect.vue';
 import FillButton from '../components/FillButton.vue';
+import SweepButton from '../components/SweepButton.vue';
 import SwipeRow from '../components/SwipeRow.vue';
 import TimeField from '../components/TimeField.vue';
 import TimezoneField from '../components/TimezoneField.vue';
 import ToggleSwitch from '../components/ToggleSwitch.vue';
 import SettingsCard from './SettingsCard.vue';
+import QuietHoursField from './QuietHoursField.vue';
 
 const KINDS = [
   { value: 'behind_goal' as const, label: 'Reminders', hint: 'Only when you fall behind and have not logged a drink for a while.', icon: AlarmClock },
@@ -27,7 +29,7 @@ const PROBLEMS: Record<string, string> = {
   push_not_configured: 'Browser notifications are not set up on this server.',
   apprise_disabled: 'Apprise is turned off on this server.',
   target_disabled: 'The Apprise target is turned off or deleted.',
-  delivery_failed: 'The message could not be delivered. Check the device or target.',
+  delivery_failed: 'The message could not be delivered. The reason is in the server log.',
 };
 
 const emptyForm = () => ({
@@ -203,38 +205,36 @@ async function remove(rule: NotificationRule) {
           <option v-for="target in enabledNotificationTargets" :key="target.id" :value="target.id">{{ target.label }} (Apprise)</option>
         </select>
       </label>
+      <QuietHoursField v-if="isReminder" />
       <p v-if="formError" class="text-sm font-medium text-rose-700 dark:text-rose-300" role="alert">{{ formError }}</p>
       <div class="flex gap-3">
-        <button class="tap flex flex-1 items-center justify-center gap-2 rounded-lg bg-water px-4 font-bold text-white disabled:opacity-50" type="submit" :disabled="isSaving">
-          <Save class="h-5 w-5" aria-hidden="true" />
-          {{ isPending('save-rule') ? 'Saving…' : form.id ? 'Save' : 'Add notification' }}
-        </button>
-        <button v-if="form.id" class="tap rounded-lg border border-slate-300 px-4 font-bold dark:border-slate-700" type="button" :disabled="isSaving" @click="reset">Cancel</button>
+        <SweepButton class="flex-1" type="submit" :icon="Save" :label="isPending('save-rule') ? 'Saving…' : form.id ? 'Save' : 'Add notification'" :disabled="isSaving" />
+        <SweepButton v-if="form.id" class="flex-1" tone="quiet" label="Cancel" :icon="X" :disabled="isSaving" @click="reset" />
       </div>
     </form>
 
-    <div class="space-y-2">
+    <div class="row-list">
       <h3 class="font-extrabold">Your notifications</h3>
       <p v-if="!notificationRules.length" class="rounded-xl bg-slate-50 px-3 py-4 text-sm font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400">None yet.</p>
       <p v-else class="touch-only text-xs font-semibold text-slate-500 dark:text-slate-400">Swipe a row left to delete it.</p>
       <SwipeRow v-for="rule in notificationRules" :key="rule.id" :remove="() => remove(rule)" :disabled="isSaving">
-        <div class="flex items-start justify-between gap-3">
-          <div class="flex min-w-0 gap-3 transition" :class="{ 'opacity-50 grayscale': !rule.enabled }">
-            <component :is="rule.type === 'behind_goal' ? AlarmClock : ClipboardList" class="mt-0.5 h-6 w-6 shrink-0 text-water" aria-hidden="true" />
-            <div class="min-w-0">
-              <p class="font-bold">{{ kindLabel(rule) }}</p>
-              <p class="text-sm text-slate-500 dark:text-slate-400">{{ scheduleLabel(rule) }}<template v-if="rule.timezone"> ({{ rule.timezone }})</template></p>
-              <p class="truncate text-sm text-slate-500 dark:text-slate-400">To {{ destinationLabel(rule) }}</p>
-              <p class="text-sm text-slate-500 dark:text-slate-400">Last sent: {{ formatSentAt(rule.last_sent_at) }}</p>
-            </div>
+        <div class="flex items-center gap-3">
+          <div class="flex min-w-0 flex-1 items-center gap-3 transition" :class="{ 'opacity-50 grayscale': !rule.enabled }">
+            <component :is="rule.type === 'behind_goal' ? AlarmClock : ClipboardList" class="h-6 w-6 shrink-0 text-water" aria-hidden="true" />
+            <p class="font-bold">{{ kindLabel(rule) }}</p>
           </div>
           <ToggleSwitch :on="rule.enabled" :label="`${kindLabel(rule)} to ${destinationLabel(rule)} enabled`" :disabled="isSaving" @toggle="toggle(rule)" />
         </div>
-        <p v-if="rule.enabled && (rule.problem || rule.last_failed_at)" class="mt-2 text-sm font-semibold text-amber-800 dark:text-amber-200">
+        <dl class="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 pl-9 text-sm transition" :class="{ 'opacity-50 grayscale': !rule.enabled }">
+          <dt class="text-slate-500 dark:text-slate-400">When</dt><dd class="font-semibold">{{ scheduleLabel(rule) }}<template v-if="rule.timezone"> ({{ rule.timezone }})</template></dd>
+          <dt class="text-slate-500 dark:text-slate-400">To</dt><dd class="truncate font-semibold first-letter:uppercase">{{ destinationLabel(rule) }}</dd>
+          <dt class="text-slate-500 dark:text-slate-400">Last sent</dt><dd class="font-semibold">{{ formatSentAt(rule.last_sent_at) }}</dd>
+        </dl>
+        <p v-if="rule.enabled && (rule.problem || rule.last_failed_at)" class="mt-2 pl-9 text-sm font-semibold text-amber-800 dark:text-amber-200">
           {{ rule.problem ? PROBLEMS[rule.problem] : `Delivery failed ${formatSentAt(rule.last_failed_at)}. Trying again every 15 minutes.` }}
           <button v-if="rule.problem === 'no_devices'" class="text-sm font-bold underline" type="button" @click="goTo('settings', 'notifications/devices')">Set up this device</button>
         </p>
-        <p v-if="rule.enabled && silencedByQuietHours(rule)" class="mt-2 text-sm font-semibold text-amber-800 dark:text-amber-200">Your quiet hours cover this whole time, so nothing is sent.</p>
+        <p v-if="rule.enabled && silencedByQuietHours(rule)" class="mt-2 pl-9 text-sm font-semibold text-amber-800 dark:text-amber-200">Your quiet hours cover this whole time, so nothing is sent.</p>
         <div class="mt-2 flex justify-end gap-2">
           <FillButton :label="`Send test: ${kindLabel(rule)} to ${destinationLabel(rule)}`" :tip="isPending(`test-rule-${rule.id}`) ? 'Sending…' : 'Send test'" :disabled="isSaving" @click="sendTest(rule)"><Send class="h-5 w-5" aria-hidden="true" /></FillButton>
           <FillButton :label="`Edit ${kindLabel(rule)} to ${destinationLabel(rule)}`" tip="Edit" :disabled="isSaving" @click="edit(rule)"><Pencil class="h-5 w-5" aria-hidden="true" /></FillButton>

@@ -5,8 +5,7 @@ import { api } from './api';
 import { goTo, route, type Tab } from './nav';
 import { loadNotificationSettings } from './notifications';
 import { loadPushState } from './push';
-import { customOpen, dismissToast, error, isDark, isSaving, loadAll, loading, profile, runMutation, systemDark, toasts } from './store';
-import CustomIntakeDialog from './components/CustomIntakeDialog.vue';
+import { dismissToast, error, isDark, isSaving, loadAll, loading, profile, runMutation, systemDark, toasts } from './store';
 import PhoneNav from './components/PhoneNav.vue';
 import ToastStack from './components/ToastStack.vue';
 import HistoryView from './views/HistoryView.vue';
@@ -122,8 +121,6 @@ onBeforeUnmount(() => {
 
       <component :is="activeTab.view" />
     </main>
-
-    <CustomIntakeDialog v-if="customOpen" />
 
     <div v-if="loading" class="fixed inset-x-0 top-0 h-1 overflow-hidden bg-slate-200 dark:bg-slate-800">
       <div class="h-full w-1/2 animate-pulse bg-water"></div>

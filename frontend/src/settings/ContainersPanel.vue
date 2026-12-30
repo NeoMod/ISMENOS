@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue';
-import { Pencil, Save, Trash2 } from 'lucide-vue-next';
+import { Pencil, Plus, Save, Trash2, X } from 'lucide-vue-next';
 import { api, toApiError, type Container } from '../api';
 import { focusField } from '../dom';
 import { clearFieldError, clearFieldErrors, errorDetail, flagValue, parseOptionalMl, setFieldError, textValue, type FieldErrors } from '../forms';
@@ -8,6 +8,7 @@ import { containerIcon } from '../icons';
 import { containers, isPending, isSaving, runMutation } from '../store';
 import SettingsCard from './SettingsCard.vue';
 import FillButton from '../components/FillButton.vue';
+import SweepButton from '../components/SweepButton.vue';
 import SwipeRow from '../components/SwipeRow.vue';
 import HoldButton from '../components/HoldButton.vue';
 
@@ -21,6 +22,7 @@ const containerForm = ref({
 });
 
 const containerCapacityInput = ref<HTMLInputElement | null>(null);
+const containerNameInput = ref<HTMLInputElement | null>(null);
 
 function validateContainerForm(): boolean {
   clearFieldErrors(containerErrors);
@@ -83,7 +85,10 @@ function applyContainerApiValidation(caught: unknown): boolean {
   return false;
 }
 
+const formOpen = ref(false);
+
 function resetContainerForm() {
+  formOpen.value = false;
   containerForm.value = {
     id: null,
     name: '',
@@ -93,7 +98,14 @@ function resetContainerForm() {
   clearFieldErrors(containerErrors);
 }
 
+function openNewContainerForm() {
+  resetContainerForm();
+  formOpen.value = true;
+  focusField(containerNameInput);
+}
+
 function editContainer(container: Container) {
+  formOpen.value = true;
   containerForm.value = {
     id: container.id,
     name: container.name,
@@ -153,11 +165,15 @@ resetContainerForm();
 </script>
 
 <template>
-  <SettingsCard title="Containers" description="Glasses and bottles you drink from." split>
-      <form class="space-y-3" @submit.prevent="saveContainer">
+  <SettingsCard title="Containers" description="Glasses and bottles you drink from." :split="formOpen">
+    <template #actions>
+      <SweepButton v-if="!formOpen" compact tone="accent" label="New container" :icon="Plus" :disabled="isSaving" @click="openNewContainerForm" />
+    </template>
+      <Transition name="form">
+      <form v-if="formOpen" class="space-y-3" @submit.prevent="saveContainer">
         <label class="block">
           <span class="mb-1 block text-sm font-semibold text-slate-600 dark:text-slate-300">Name</span>
-          <input v-model="containerForm.name" :aria-invalid="containerErrors.name ? 'true' : 'false'" :disabled="isSaving" class="tap w-full rounded-lg border bg-white px-3 dark:bg-slate-950" :class="containerErrors.name ? 'border-rose-400 dark:border-rose-700' : 'border-slate-300 dark:border-slate-700'" type="text">
+          <input ref="containerNameInput" v-model="containerForm.name" :aria-invalid="containerErrors.name ? 'true' : 'false'" :disabled="isSaving" class="tap w-full rounded-lg border bg-white px-3 dark:bg-slate-950" :class="containerErrors.name ? 'border-rose-400 dark:border-rose-700' : 'border-slate-300 dark:border-slate-700'" type="text">
           <p v-if="containerErrors.name" class="mt-1 text-sm font-medium text-rose-700 dark:text-rose-300">{{ containerErrors.name }}</p>
         </label>
         <label class="block">
@@ -170,14 +186,12 @@ resetContainerForm();
           Enabled
         </label>
         <div class="grid grid-cols-2 gap-3">
-          <button class="tap flex items-center justify-center gap-2 rounded-lg bg-water px-4 py-3 font-bold text-white disabled:cursor-not-allowed disabled:opacity-50" type="submit" :disabled="isSaving">
-            <Save class="h-5 w-5" />
-            {{ isPending(containerForm.id ? 'update-container' : 'create-container') ? 'Saving…' : (containerForm.id ? 'Save' : 'Create') }}
-          </button>
-          <button class="tap rounded-lg border border-slate-300 px-4 py-3 font-bold dark:border-slate-700" type="button" :disabled="isSaving" @click="resetContainerForm">Cancel</button>
+          <SweepButton type="submit" :icon="Save" :label="isPending(containerForm.id ? 'update-container' : 'create-container') ? 'Saving…' : (containerForm.id ? 'Save' : 'Create')" :disabled="isSaving" />
+          <SweepButton tone="quiet" label="Cancel" :icon="X" :disabled="isSaving" @click="resetContainerForm" />
         </div>
       </form>
-      <div class="space-y-2">
+      </Transition>
+      <div class="row-list" :class="{ 'row-list-wide': !formOpen }">
       <p class="touch-only text-xs font-semibold text-slate-500 dark:text-slate-400">Swipe a row left to delete it.</p>
       <SwipeRow v-for="container in containers" :key="container.id" :remove="() => deleteContainer(container)" :disabled="isSaving">
         <div class="flex items-start justify-between gap-3">

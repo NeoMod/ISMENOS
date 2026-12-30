@@ -4,7 +4,7 @@ import { showToast } from '../store';
 
 const HOLD_MS = 900;
 
-const props = defineProps<{ label: string; disabled?: boolean; icon?: boolean; tip?: string }>();
+const props = defineProps<{ label: string; disabled?: boolean; icon?: boolean; tip?: string; tone?: 'water' }>();
 const emit = defineEmits<{ confirm: [] }>();
 const holding = ref(false);
 let timer = 0;
@@ -69,8 +69,8 @@ onBeforeUnmount(cancel);
     </template>
     <template v-else>
     <span
-      class="absolute inset-0 origin-left bg-rose-500/30 transition-transform"
-      :class="holding ? 'scale-x-100 ease-linear' : 'scale-x-0 ease-out'"
+      class="absolute inset-0 origin-left transition-transform"
+      :class="[tone === 'water' ? 'bg-sky-400/40' : 'bg-rose-500/30', holding ? 'scale-x-100 ease-linear' : 'scale-x-0 ease-out']"
       :style="{ transitionDuration: holding ? `${HOLD_MS}ms` : '200ms' }"
       aria-hidden="true"
     />

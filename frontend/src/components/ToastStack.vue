@@ -7,9 +7,9 @@ defineProps<{ toasts: ToastItem[] }>();
 defineEmits<{ dismiss: [id: number] }>();
 
 const TONES: Record<ToastTone, { icon: Component; box: string; badge: string }> = {
-  success: { icon: CircleCheck, box: 'border-emerald-300 bg-emerald-50 text-emerald-950 dark:border-emerald-700 dark:bg-emerald-950 dark:text-emerald-50', badge: 'bg-emerald-600' },
-  error: { icon: CircleX, box: 'border-rose-300 bg-rose-50 text-rose-950 dark:border-rose-700 dark:bg-rose-950 dark:text-rose-50', badge: 'bg-rose-600' },
-  warning: { icon: TriangleAlert, box: 'border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-600 dark:bg-amber-950 dark:text-amber-50', badge: 'bg-amber-600' },
+  success: { icon: CircleCheck, box: 'border-emerald-300 bg-emerald-50/85 text-emerald-950 dark:border-emerald-700 dark:bg-emerald-950/85 dark:text-emerald-50', badge: 'bg-emerald-600' },
+  error: { icon: CircleX, box: 'border-rose-300 bg-rose-50/85 text-rose-950 dark:border-rose-700 dark:bg-rose-950/85 dark:text-rose-50', badge: 'bg-rose-600' },
+  warning: { icon: TriangleAlert, box: 'border-amber-300 bg-amber-50/85 text-amber-950 dark:border-amber-600 dark:bg-amber-950/85 dark:text-amber-50', badge: 'bg-amber-600' },
 };
 </script>
 
@@ -19,7 +19,7 @@ const TONES: Record<ToastTone, { icon: Component; box: string; badge: string }> 
       <div
         v-for="toast in toasts"
         :key="toast.id"
-        class="pointer-events-auto flex w-full items-center gap-3 rounded-2xl border p-3 text-sm font-semibold shadow-xl"
+        class="pointer-events-auto flex w-full items-center gap-3 rounded-2xl border p-3 text-sm font-semibold shadow-xl backdrop-blur-xl backdrop-saturate-150"
         :class="TONES[toast.tone].box"
         :role="toast.tone === 'success' ? 'status' : 'alert'"
       >

@@ -22,7 +22,7 @@ function offset(position: number) {
 function itemStyle(position: number) {
   const steps = offset(position);
   return {
-    transform: `translateX(calc(-50% + ${steps * 80}%)) scale(${steps === 0 ? 1 : 0.82}) rotateY(${steps * -28}deg)`,
+    transform: `translateX(calc(-50% + ${steps * 92}%)) scale(${steps === 0 ? 1 : 0.92}) rotateY(${steps * -14}deg)`,
     zIndex: 10 - Math.abs(steps),
   };
 }
@@ -42,7 +42,7 @@ function swipe(event: PointerEvent) {
 <template>
   <div role="group" :aria-label="label">
     <div
-      class="relative h-20 touch-pan-y overflow-hidden rounded-2xl bg-slate-100 [perspective:1000px] dark:bg-slate-800"
+      class="relative h-24 touch-pan-y sm:h-20 overflow-hidden rounded-2xl bg-slate-100 [perspective:1000px] dark:bg-slate-800"
       @pointerdown="startX = $event.pointerType === 'mouse' ? null : $event.clientX"
       @pointerup="swipe"
       @pointercancel="startX = null"
@@ -50,8 +50,8 @@ function swipe(event: PointerEvent) {
       <button
         v-for="(option, position) in options"
         :key="option.value"
-        class="carousel-item absolute left-1/2 top-2 flex h-16 w-2/5 max-w-[13rem] items-center justify-center gap-2 rounded-xl px-1 text-sm font-bold leading-tight"
-        :class="position === index ? 'bg-water text-white shadow-lg' : 'bg-white text-slate-600 dark:bg-slate-700 dark:text-slate-200'"
+        class="carousel-item absolute left-1/2 top-2 flex h-20 w-[36%] max-w-[13rem] flex-col items-center justify-center gap-1 rounded-xl px-1 text-[15px] font-bold leading-tight sm:h-16 sm:flex-row sm:gap-2 sm:text-base"
+        :class="position === index ? 'bg-water text-white shadow-lg' : 'bg-white text-slate-700 dark:bg-slate-700 dark:text-slate-100'"
         :style="itemStyle(position)"
         type="button"
         :aria-pressed="position === index"
@@ -62,11 +62,11 @@ function swipe(event: PointerEvent) {
         @focus="hovered = option.value"
         @blur="hovered = null"
       >
-        <component :is="option.icon" v-if="option.icon" class="h-5 w-5 shrink-0 max-[420px]:hidden" aria-hidden="true" />
+        <component :is="option.icon" v-if="option.icon" class="h-6 w-6 shrink-0 sm:h-5 sm:w-5" aria-hidden="true" />
         {{ option.label }}
       </button>
     </div>
-    <div class="carousel-tip" :style="{ '--arrow': `calc(50% + ${offset(explained)} * min(32%, 10.4rem))` }" aria-live="polite">
+    <div class="carousel-tip" :style="{ '--arrow': `calc(50% + ${offset(explained)} * min(33%, 12rem))` }" aria-live="polite">
       {{ options[explained].hint }}
     </div>
   </div>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent } from 'vue';
 import { CalendarCheck, Droplets, Flame, Trophy } from 'lucide-vue-next';
-import SegmentedControl from '../components/SegmentedControl.vue';
+import RangePicker from '../components/RangePicker.vue';
 import { dayLabel } from '../format';
 import { formatVolume, loadStats, loading, stats, statsLoading, statsRangeDays } from '../store';
 
@@ -9,9 +9,9 @@ import { formatVolume, loadStats, loading, stats, statsLoading, statsRangeDays }
 const IntakeChart = defineAsyncComponent(() => import('../components/IntakeChart.vue'));
 
 const RANGES = [
-  { value: 7, label: '7 days' },
-  { value: 30, label: '30 days' },
-  { value: 90, label: '90 days' },
+  { value: 7, hint: 'One week' },
+  { value: 30, hint: 'About a month' },
+  { value: 90, hint: 'Three months' },
 ];
 
 const days = computed(() => stats.value.days);
@@ -43,7 +43,7 @@ const tiles = computed(() => [
       <div class="mt-4 h-64 animate-pulse rounded-2xl bg-slate-100 dark:bg-slate-800" />
     </div>
     <template v-else>
-      <SegmentedControl class="lg:w-96" :model-value="statsRangeDays" :options="RANGES" :disabled="statsLoading" label="Stats range" @update:model-value="loadStats($event)" />
+      <RangePicker class="w-full justify-between sm:w-auto" :model-value="statsRangeDays" :options="RANGES" :disabled="statsLoading" label="Stats range" @update:model-value="loadStats($event)" />
 
       <div class="space-y-4 transition-opacity lg:space-y-5" :class="{ 'opacity-60': statsLoading }" :aria-busy="statsLoading">
         <dl class="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-5">

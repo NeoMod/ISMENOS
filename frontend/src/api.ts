@@ -372,6 +372,7 @@ export const api = {
   undo: (id: number) => request<{ event: IntakeEvent }>(`/api/intake/${id}/undo`, { method: 'POST' }),
   quickActions: () => request<{ items: QuickAction[] }>('/api/quick-actions'),
   createQuickAction: (payload: Record<string, unknown>) => request<{ item: QuickAction }>('/api/quick-actions', { method: 'POST', body: JSON.stringify(payload) }),
+  reorderQuickActions: (ids: number[]) => request<{ reordered: boolean }>('/api/quick-actions/order', { method: 'PATCH', body: JSON.stringify({ ids }) }),
   updateQuickAction: (id: number, payload: Record<string, unknown>) => request<{ item: QuickAction }>(`/api/quick-actions/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
   deleteQuickAction: (id: number) => request<{ deleted: boolean }>(`/api/quick-actions/${id}`, { method: 'DELETE' }),
   drinkTypes: () => request<{ items: DrinkType[] }>('/api/drink-types'),

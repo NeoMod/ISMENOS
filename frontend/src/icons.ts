@@ -1,6 +1,6 @@
 import type { Component } from 'vue';
 import { Beer, Citrus, Coffee, CupSoda, Droplet, GlassWater, Leaf, Milk, Plus, Wine, Zap } from 'lucide-vue-next';
-import type { QuickAction } from './api';
+import type { IntakeEvent } from './api';
 
 const DRINK_ICONS: [RegExp, Component][] = [
   [/coffee|espresso|cappuccino|caff/i, Coffee],
@@ -31,9 +31,17 @@ export function containerIcon(name: string, capacityMl: number | null): Componen
     ?? (capacityMl !== null && capacityMl >= 500 ? Milk : GlassWater);
 }
 
-export function quickIcon(action: QuickAction) {
-  if (action.label.toLowerCase().includes('glass')) return CupSoda;
-  if (action.label.toLowerCase().includes('bottle')) return Milk;
-  if (action.label.toLowerCase().includes('custom')) return Plus;
-  return Droplet;
+/** One rule for every quick action: its container, else its drink, else what its name or amount suggests. */
+export function quickIcon(action: { label: string; volume_ml: number | null }, container: { name: string; capacity_ml: number | null } | null, drinkName: string): Component {
+  if (container) return containerIcon(container.name, container.capacity_ml);
+  if (action.volume_ml === null) return Plus;
+
+  const drink = drinkIcon(drinkName);
+  if (drink !== Droplet) return drink;
+  return action.volume_ml < 150 ? Droplet : containerIcon(action.label, action.volume_ml);
+}
+
+export function eventIcon(event: IntakeEvent): Component {
+  const drink = drinkIcon(event.drink_type_name ?? '');
+  return drink === Droplet && event.container_name ? containerIcon(event.container_name, event.volume_ml) : drink;
 }

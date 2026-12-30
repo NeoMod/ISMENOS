@@ -2,6 +2,7 @@ import { computed, ref } from 'vue';
 import { api, type Account, type Container, type DrinkType, type IntakeEvent, type NfcTag, type Profile, type QuickAction, type StatsPayload } from './api';
 import { hydrationFactorLabel, hydrationFactorValue, isoDate } from './format';
 import { errorMessage, flagValue, normalizedId } from './forms';
+import { quickIcon } from './icons';
 
 export type ToastTone = 'success' | 'error' | 'warning';
 export type ToastItem = { id: number; tone: ToastTone; message: string };
@@ -117,6 +118,10 @@ export function isBuiltInCustomQuickAction(action: QuickAction) {
   return action.label.trim().toLowerCase() === 'custom'
     && action.volume_ml === null
     && (action.icon ?? '').trim().toLowerCase() === 'plus';
+}
+
+export function actionIcon(action: QuickAction) {
+  return quickIcon(action, findContainer(action.container_id), drinkTypeName(action.drink_type_id));
 }
 
 export function quickActionSubtitle(action: QuickAction) {

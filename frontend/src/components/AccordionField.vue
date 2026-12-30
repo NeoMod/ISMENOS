@@ -16,8 +16,8 @@ watch(() => props.open, (open) => {
   <div class="overflow-hidden rounded-xl border bg-white transition-colors dark:bg-slate-950" :class="open ? 'border-water' : 'border-slate-300 dark:border-slate-700'">
     <button class="tap flex w-full items-center gap-3 px-3 text-left" type="button" :aria-expanded="open" :disabled="disabled" @click="$emit('toggle')">
       <component :is="icon" v-if="icon" class="h-5 w-5 shrink-0 text-water" aria-hidden="true" />
-      <span class="shrink-0 text-sm font-semibold text-slate-600 dark:text-slate-300">{{ label }}</span>
-      <span class="min-w-0 flex-1 truncate text-right font-bold">{{ value }}</span>
+      <span class="shrink-0 text-base font-semibold text-slate-700 dark:text-slate-200">{{ label }}</span>
+      <span class="min-w-0 flex-1 truncate text-right text-base font-extrabold">{{ value }}</span>
       <ChevronDown class="h-5 w-5 shrink-0 text-slate-400 transition-transform duration-300" :class="{ 'rotate-180': open }" aria-hidden="true" />
     </button>
     <div class="grid transition-[grid-template-rows] duration-300 ease-out" :class="open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'" :inert="!open">

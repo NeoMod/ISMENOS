@@ -12,7 +12,6 @@ defineProps<{ title: string; description: string; split?: boolean }>();
       </div>
       <slot name="actions" />
     </header>
-    <div v-if="split" class="space-y-6 xl:grid xl:grid-cols-2 xl:items-start xl:gap-8 xl:space-y-0"><slot /></div>
-    <slot v-else />
+    <div :class="{ 'space-y-6 xl:grid xl:grid-cols-[minmax(0,1fr)_minmax(0,1.618fr)] xl:items-start xl:gap-8 xl:space-y-0': split }"><slot /></div>
   </section>
 </template>

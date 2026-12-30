@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { BarChart3, CupSoda, Droplet, Pencil, Save, Trash2 } from 'lucide-vue-next';
+import { BarChart3, CupSoda, Droplet, Pencil, Plus, Save, Trash2, X } from 'lucide-vue-next';
 import { api, toApiError, type DrinkType } from '../api';
 import { focusField } from '../dom';
 import { hydrationBadgeClass, hydrationFactorLabel, hydrationFactorValue } from '../format';
@@ -9,6 +9,7 @@ import { drinkIcon } from '../icons';
 import { customDrinkTypeId, defaultDrinkTypeId, drinkTypes, drinkTypesMissing, isPending, isSaving, runMutation } from '../store';
 import SettingsCard from './SettingsCard.vue';
 import FillButton from '../components/FillButton.vue';
+import SweepButton from '../components/SweepButton.vue';
 import SwipeRow from '../components/SwipeRow.vue';
 import HoldButton from '../components/HoldButton.vue';
 
@@ -76,7 +77,10 @@ function applyDrinkTypeApiValidation(caught: unknown): boolean {
   return false;
 }
 
+const formOpen = ref(false);
+
 function resetDrinkTypeForm() {
+  formOpen.value = false;
   drinkTypeForm.value = {
     id: null,
     name: '',
@@ -86,7 +90,14 @@ function resetDrinkTypeForm() {
   clearFieldErrors(drinkTypeErrors);
 }
 
+function openNewDrinkTypeForm() {
+  resetDrinkTypeForm();
+  formOpen.value = true;
+  focusField(drinkTypeNameInput);
+}
+
 function editDrinkType(drink: DrinkType) {
+  formOpen.value = true;
   drinkTypeForm.value = {
     id: drink.id,
     name: drink.name,
@@ -155,8 +166,12 @@ resetDrinkTypeForm();
 </script>
 
 <template>
-  <SettingsCard title="Drink types" description="What you drink and how much it hydrates." split>
-      <form class="space-y-3" @submit.prevent="saveDrinkType">
+  <SettingsCard title="Drink types" description="What you drink and how much it hydrates." :split="formOpen">
+    <template #actions>
+      <SweepButton v-if="!formOpen" compact tone="accent" label="New drink type" :icon="Plus" :disabled="isSaving" @click="openNewDrinkTypeForm" />
+    </template>
+      <Transition name="form">
+      <form v-if="formOpen" class="space-y-3" @submit.prevent="saveDrinkType">
         <label class="block">
           <span class="mb-1 block text-sm font-semibold text-slate-600 dark:text-slate-300">Name</span>
           <input ref="drinkTypeNameInput" v-model="drinkTypeForm.name" :aria-invalid="drinkTypeErrors.name ? 'true' : 'false'" :disabled="isSaving" class="tap w-full rounded-lg border bg-white px-3 dark:bg-slate-950" :class="drinkTypeErrors.name ? 'border-rose-400 dark:border-rose-700' : 'border-slate-300 dark:border-slate-700'" type="text">
@@ -173,14 +188,12 @@ resetDrinkTypeForm();
         </label>
         <p class="text-sm font-medium text-slate-500 dark:text-slate-400">{{ drinkTypeFormFactorPreview }}</p>
         <div class="grid grid-cols-2 gap-3">
-          <button class="tap flex items-center justify-center gap-2 rounded-lg bg-water px-4 py-3 font-bold text-white disabled:cursor-not-allowed disabled:opacity-50" type="submit" :disabled="isSaving">
-            <Save class="h-5 w-5" />
-            {{ isPending(drinkTypeForm.id ? 'update-drink-type' : 'create-drink-type') ? 'Saving…' : (drinkTypeForm.id ? 'Save' : 'Create') }}
-          </button>
-          <button class="tap rounded-lg border border-slate-300 px-4 py-3 font-bold dark:border-slate-700" type="button" :disabled="isSaving" @click="resetDrinkTypeForm">Cancel</button>
+          <SweepButton type="submit" :icon="Save" :label="isPending(drinkTypeForm.id ? 'update-drink-type' : 'create-drink-type') ? 'Saving…' : (drinkTypeForm.id ? 'Save' : 'Create')" :disabled="isSaving" />
+          <SweepButton tone="quiet" label="Cancel" :icon="X" :disabled="isSaving" @click="resetDrinkTypeForm" />
         </div>
       </form>
-      <div class="space-y-2">
+      </Transition>
+      <div class="row-list" :class="{ 'row-list-wide': !formOpen }">
       <p class="touch-only text-xs font-semibold text-slate-500 dark:text-slate-400">Swipe a row left to delete it.</p>
       <div v-if="drinkTypesMissing" class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100">
         No drink types found. Recommended defaults: Water 1.0, Tea 0.9, Coffee 0.8, Sports drink 1.0.

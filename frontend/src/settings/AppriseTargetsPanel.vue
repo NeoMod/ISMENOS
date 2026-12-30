@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { ref } from 'vue';
-import { Pencil, Save, Trash2 } from 'lucide-vue-next';
+import { Pencil, Plus, Save, Trash2, X } from 'lucide-vue-next';
 import { api, toApiError, type NotificationTarget } from '../api';
 import { clearFieldErrors, errorDetail, pregMatch, setFieldError, type FieldErrors } from '../forms';
 import { loadNotificationSettings, notificationTargets } from '../notifications';
 import { isPending, isSaving, runMutation } from '../store';
 import SettingsCard from './SettingsCard.vue';
 import FillButton from '../components/FillButton.vue';
+import SweepButton from '../components/SweepButton.vue';
 import SwipeRow from '../components/SwipeRow.vue';
 import HoldButton from '../components/HoldButton.vue';
 
@@ -55,7 +56,10 @@ function applyNotificationTargetApiValidation(caught: unknown): boolean {
   return false;
 }
 
+const formOpen = ref(false);
+
 function resetNotificationTargetForm() {
+  formOpen.value = false;
   notificationTargetForm.value = {
     id: null,
     label: '',
@@ -66,6 +70,7 @@ function resetNotificationTargetForm() {
 }
 
 function editNotificationTarget(target: NotificationTarget) {
+  formOpen.value = true;
   notificationTargetForm.value = {
     id: target.id,
     label: target.label,
@@ -121,11 +126,12 @@ async function deleteNotificationTarget(target: NotificationTarget) {
 </script>
 
 <template>
-  <SettingsCard title="Apprise targets" description="Send notifications to other services." split>
+  <SettingsCard title="Apprise targets" description="Send notifications to other services." :split="formOpen">
     <template #actions>
-      <button class="tap rounded-lg border border-slate-300 px-3 py-2 text-sm font-bold dark:border-slate-700" type="button" :disabled="isSaving" @click="resetNotificationTargetForm">New target</button>
+      <SweepButton v-if="!formOpen" compact tone="accent" label="New target" :icon="Plus" :disabled="isSaving" @click="formOpen = true" />
     </template>
-    <div>
+    <Transition name="form">
+    <div v-if="formOpen">
     <p class="mb-3 text-sm font-medium text-slate-500 dark:text-slate-400">Apprise delivery requires <code>NOTIFICATIONS_ENABLED=true</code> on the server and a valid target URL.</p>
     <form class="space-y-3" @submit.prevent="saveNotificationTarget">
       <label class="block">
@@ -158,15 +164,13 @@ async function deleteNotificationTarget(target: NotificationTarget) {
         Enabled
       </label>
       <div class="grid grid-cols-2 gap-3">
-        <button class="tap flex items-center justify-center gap-2 rounded-lg bg-water px-4 py-3 font-bold text-white disabled:cursor-not-allowed disabled:opacity-50" type="submit" :disabled="isSaving">
-          <Save class="h-5 w-5" />
-          {{ isPending(notificationTargetForm.id ? 'update-notification-target' : 'create-notification-target') ? 'Saving…' : (notificationTargetForm.id ? 'Save target' : 'Create target') }}
-        </button>
-        <button class="tap rounded-lg border border-slate-300 px-4 py-3 font-bold dark:border-slate-700" type="button" :disabled="isSaving" @click="resetNotificationTargetForm">Cancel</button>
+        <SweepButton type="submit" :icon="Save" :label="isPending(notificationTargetForm.id ? 'update-notification-target' : 'create-notification-target') ? 'Saving…' : (notificationTargetForm.id ? 'Save target' : 'Create target')" :disabled="isSaving" />
+        <SweepButton tone="quiet" label="Cancel" :icon="X" :disabled="isSaving" @click="resetNotificationTargetForm" />
       </div>
     </form>
     </div>
-    <div class="space-y-2">
+    </Transition>
+    <div class="row-list" :class="{ 'row-list-wide': !formOpen }">
       <p v-if="notificationTargets.length" class="touch-only text-xs font-semibold text-slate-500 dark:text-slate-400">Swipe a row left to delete it.</p>
       <div v-if="notificationTargets.length === 0" class="rounded-lg bg-slate-50 px-3 py-4 text-sm font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400">
         No Apprise targets yet.
