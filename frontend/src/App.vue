@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, watchEffect, type Component } from 'vue';
-import { BarChart3, History, Home, Moon, Settings, Sun, UserRound } from 'lucide-vue-next';
+import { BarChart3, History, Home, LogOut, Moon, Settings, Sun, UserRound } from 'lucide-vue-next';
 import { api } from './api';
 import { goTo, route, type Tab } from './nav';
 import { loadNotificationSettings } from './notifications';
 import { loadPushState } from './push';
 import { dismissToast, error, isDark, isSaving, loadAll, loading, profile, runMutation, systemDark, toasts } from './store';
+import HoldButton from './components/HoldButton.vue';
 import PhoneNav from './components/PhoneNav.vue';
 import ToastStack from './components/ToastStack.vue';
 import HistoryView from './views/HistoryView.vue';
@@ -37,6 +38,10 @@ async function toggleTheme() {
   if (!await runMutation('save-theme', async () => { await api.updateMe({ theme }); })) {
     profile.value.theme = previous;
   }
+}
+
+function logOut() {
+  window.location.assign('/logout');
 }
 
 // Set on <html> because Tailwind's dark: utilities only match descendants of .dark.
@@ -104,14 +109,14 @@ onBeforeUnmount(() => {
               <Sun v-else class="h-6 w-6 fill-current" aria-hidden="true" />
             </Transition>
           </button>
-          <button
-            class="tap grid place-items-center rounded-lg border border-slate-200 bg-white text-slate-700 shadow-calm dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200"
-            type="button"
-            title="Your profile"
-            @click="goTo('settings', 'profile')"
-          >
+          <HoldButton class="profile-btn" label="Your profile" icon tappable aria-describedby="profile-help" @tap="goTo('settings', 'profile')" @confirm="logOut">
             <UserRound class="h-5 w-5" />
-          </button>
+            <template #tip>
+              <span class="profile-tip-row"><UserRound class="h-4 w-4" /> Tap for profile</span>
+              <span class="profile-tip-row profile-tip-hold"><LogOut class="h-4 w-4" /> Hold to log out</span>
+            </template>
+          </HoldButton>
+          <span id="profile-help" class="sr-only">Hold to log out. Log out is also on the profile page.</span>
         </div>
       </header>
 

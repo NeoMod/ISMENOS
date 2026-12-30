@@ -91,6 +91,7 @@ Apprise and browser push are separate transports.
 - `PUSH_NOTIFICATIONS_ENABLED=true` plus VAPID keys enables browser push subscriptions in Settings
 - Settings manages push subscriptions, Apprise targets, reminders, and daily summaries
 - Settings are grouped into Profile, Drinks, NFC, and Notifications
+- Tap the profile button at the top to open your profile, or hold it to log out
 - Deleting in Settings needs a press and hold with a mouse or keyboard, or a long swipe left on a touch screen; releasing early cancels
 - Quick actions can be Direct or Container-based
 - Direct Quick Actions log fixed `ml`

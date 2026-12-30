@@ -792,6 +792,64 @@ textarea {
   }
 }
 
+/* Header profile button: neutral until held, with a panel that grows out of its corner. */
+.fill-btn-danger.profile-btn {
+  width: 52px;
+  height: 52px;
+  background: #fff;
+  color: #334155;
+}
+
+.dark .fill-btn-danger.profile-btn {
+  background: #0f172a;
+  color: #e2e8f0;
+}
+
+.fill-btn-danger.profile-btn[data-holding='true'] {
+  color: #fff;
+}
+
+.fill-btn-danger.profile-btn:not([data-holding='true']):hover {
+  border-color: #1479f2;
+  background: color-mix(in srgb, #1479f2 12%, transparent);
+}
+
+.profile-btn .tip {
+  top: calc(100% + 8px);
+  right: 0;
+  bottom: auto;
+  display: grid;
+  gap: 2px;
+  padding: 6px;
+  border-radius: 14px;
+  transform: scale(0.4);
+  transform-origin: top right;
+}
+
+.profile-btn .tip::after {
+  display: none;
+}
+
+.profile-btn[data-holding='true'] .tip {
+  opacity: 1;
+  transform: none;
+  /* A plain tap is over before this, so the panel does not flash. */
+  transition-delay: 180ms;
+}
+
+.profile-tip-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  white-space: nowrap;
+}
+
+.profile-btn[data-holding='true'] .profile-tip-hold {
+  background: #be123c;
+}
+
 .clock-part {
   min-height: 56px;
   font-size: 36px;

@@ -2010,3 +2010,38 @@ test('tag address notice opens from the info button', async ({ page }) => {
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
+
+test('profile button opens the profile on a tap and logs out only on a full hold', async ({ page }) => {
+  await page.clock.install();
+  let logouts = 0;
+  await page.route('**/logout', (route) => {
+    logouts += 1;
+    return route.fulfill({ contentType: 'text/html', body: '<h1>Signed out</h1>' });
+  });
+  await page.goto('/');
+  const button = page.getByRole('button', { name: 'Your profile' });
+
+  // Let go halfway: neither action runs.
+  await button.hover();
+  await page.mouse.down();
+  await expect(button).toHaveAttribute('data-holding', 'true');
+  await page.clock.fastForward(600);
+  await page.mouse.up();
+  await page.clock.fastForward(2_000);
+  await expect(page.getByRole('heading', { name: 'Today', level: 1 })).toBeVisible();
+
+  await button.click();
+  await expect(page).toHaveURL(/settings\/profile/);
+  await page.goBack();
+  await button.focus();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/settings\/profile/);
+  expect(logouts).toBe(0);
+
+  await button.hover();
+  await page.mouse.down();
+  await expect(button).toHaveAttribute('data-holding', 'true');
+  await page.clock.fastForward(1_000);
+  await expect(page.getByRole('heading', { name: 'Signed out' })).toBeVisible();
+  expect(logouts).toBe(1);
+});
