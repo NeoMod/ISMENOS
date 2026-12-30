@@ -78,4 +78,16 @@ if [[ "${should_validate_runtime}" == "true" ]] && is_true "${AUTO_MIGRATE:-fals
   php spark migrate --all
 fi
 
+if [[ "${should_validate_runtime}" == "true" ]]; then
+  # Sends due reminders and summaries at the start of every minute. Runs as the web server's user,
+  # so the log files it creates stay writable for the app.
+  (
+    while true; do
+      sleep "$((60 - $(date +%s) % 60))"
+      timeout 300 runuser -u www-data -- php spark ismenos:notify >/dev/null \
+        || echo "ISMENOS scheduler: ismenos:notify failed; see writable/logs." >&2
+    done
+  ) &
+fi
+
 exec "$@"

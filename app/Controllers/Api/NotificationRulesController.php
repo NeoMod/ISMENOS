@@ -5,6 +5,7 @@ namespace App\Controllers\Api;
 use App\Exceptions\NotFoundException;
 use App\Models\NotificationRuleModel;
 use App\Models\NotificationTargetModel;
+use App\Services\NotificationService;
 use DateTimeZone;
 use InvalidArgumentException;
 
@@ -51,10 +52,16 @@ class NotificationRulesController extends BaseApiController
                 throw new InvalidArgumentException('Payload is empty.');
             }
 
-            $this->rules->update($id, $data);
+            // Try again at once after a change instead of waiting out the retry delay.
+            $this->rules->update($id, $data + ['last_failed_at' => null]);
 
             return ['item' => $this->present($this->requireRule($id))];
         });
+    }
+
+    public function test(int $id)
+    {
+        return $this->handle(fn () => (new NotificationService())->sendTest($this->userId(), $this->requireRule($id)));
     }
 
     public function delete(int $id)
@@ -79,15 +86,15 @@ class NotificationRulesController extends BaseApiController
         }
 
         $data = [];
-        $ruleType = $payload['type'] ?? $payload['rule_type'] ?? ($existing['rule_type'] ?? 'daily_summary');
+        $ruleType = $payload['type'] ?? $payload['rule_type'] ?? ($existing['rule_type'] ?? NotificationService::SUMMARY);
         $ruleType = trim((string) $ruleType);
 
         if ($ruleType === '') {
-            $ruleType = 'daily_summary';
+            $ruleType = NotificationService::SUMMARY;
         }
 
-        if ($ruleType !== 'daily_summary') {
-            throw new InvalidArgumentException('type must be daily_summary.');
+        if (! in_array($ruleType, [NotificationService::SUMMARY, NotificationService::REMINDER], true)) {
+            throw new InvalidArgumentException('type must be daily_summary or behind_goal.');
         }
 
         $data['rule_type'] = $ruleType;
@@ -97,10 +104,12 @@ class NotificationRulesController extends BaseApiController
         }
 
         if (array_key_exists('send_time', $payload)) {
-            $data['send_time'] = $this->normalizeSendTime($payload['send_time']);
+            $data['send_time'] = $this->normalizeTime('send_time', $payload['send_time']);
         } elseif ($create) {
-            $data['send_time'] = '21:00:00';
+            $data['send_time'] = $ruleType === NotificationService::REMINDER ? '08:00:00' : '21:00:00';
         }
+
+        $data += $this->normalizeReminder($ruleType, $payload, $data + ($existing ?? []));
 
         if (array_key_exists('timezone', $payload)) {
             $data['timezone'] = $this->normalizeTimezone($payload['timezone']);
@@ -145,9 +154,13 @@ class NotificationRulesController extends BaseApiController
             'type' => (string) $item['rule_type'],
             'enabled' => (int) ($item['is_enabled'] ?? 0) === 1,
             'send_time' => (string) $item['send_time'],
+            'end_time' => $item['end_time'] ?? null,
+            'interval_minutes' => isset($item['interval_minutes']) ? (int) $item['interval_minutes'] : null,
             'timezone' => ($item['timezone'] ?? '') === '' ? null : $item['timezone'],
             'target_id' => $item['target_id'] === null ? null : (int) $item['target_id'],
             'last_sent_at' => $item['last_sent_at'] ?? null,
+            'last_failed_at' => $item['last_failed_at'] ?? null,
+            'problem' => (new NotificationService())->deliveryProblem($this->userId(), $item),
             'created_at' => $item['created_at'] ?? null,
             'updated_at' => $item['updated_at'] ?? null,
         ];
@@ -181,10 +194,10 @@ class NotificationRulesController extends BaseApiController
         return in_array($normalized, ['1', 'true', 'yes', 'on'], true) ? 1 : 0;
     }
 
-    private function normalizeSendTime(mixed $value): string
+    private function normalizeTime(string $field, mixed $value): string
     {
         if (! is_string($value)) {
-            throw new InvalidArgumentException('send_time must be HH:MM or HH:MM:SS.');
+            throw new InvalidArgumentException($field . ' must be HH:MM or HH:MM:SS.');
         }
 
         $normalized = trim($value);
@@ -196,7 +209,32 @@ class NotificationRulesController extends BaseApiController
             return $normalized;
         }
 
-        throw new InvalidArgumentException('send_time must be HH:MM or HH:MM:SS.');
+        throw new InvalidArgumentException($field . ' must be HH:MM or HH:MM:SS.');
+    }
+
+    /**
+     * @param array<string, mixed> $payload
+     * @param array<string, mixed> $current values already decided, falling back to the stored rule
+     *
+     * @return array{end_time: string|null, interval_minutes: int|null}
+     */
+    private function normalizeReminder(string $ruleType, array $payload, array $current): array
+    {
+        if ($ruleType !== NotificationService::REMINDER) {
+            return ['end_time' => null, 'interval_minutes' => null];
+        }
+
+        $endTime = $this->normalizeTime('end_time', $payload['end_time'] ?? $current['end_time'] ?? '21:00:00');
+        if ($endTime <= $current['send_time']) {
+            throw new InvalidArgumentException('end_time must be after send_time.');
+        }
+
+        $interval = filter_var($payload['interval_minutes'] ?? $current['interval_minutes'] ?? 120, FILTER_VALIDATE_INT);
+        if ($interval === false || $interval < 30 || $interval > 720) {
+            throw new InvalidArgumentException('interval_minutes must be between 30 and 720.');
+        }
+
+        return ['end_time' => $endTime, 'interval_minutes' => $interval];
     }
 
     private function normalizeTimezone(mixed $value): string

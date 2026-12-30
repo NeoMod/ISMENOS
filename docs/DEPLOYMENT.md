@@ -151,27 +151,18 @@ Notes:
 
 ## Scheduled Jobs
 
-Daily summaries do not run automatically inside app container.
+Nothing to set up: the app container runs `ismenos:notify` every minute and sends reminders and daily summaries that are due.
 
-If daily summaries are used, operator must schedule:
+- each notification is claimed in the database before it is sent, so overlapping runs do not send duplicates
+- a failed delivery is logged, shown in Settings, and retried after 15 minutes
+- an old host job for `ismenos:daily-summary` is no longer needed; it still works and is harmless
+- problems show up in `docker compose logs app` as `ISMENOS scheduler` and in `writable/logs`
+
+To run it by hand:
 
 ```sh
-docker compose exec -T app php spark ismenos:daily-summary
+docker compose exec -T -u www-data app php spark ismenos:notify
 ```
-
-Run every 5 or 15 minutes from:
-
-- cron
-- systemd timer
-- Unraid User Scripts
-- another host scheduler
-
-Behavior:
-
-- checks enabled `daily_summary` rules only
-- duplicate-safe
-- sends only after each enabled rule's local `send_time`
-- one summary per rule per local day
 
 Timezone fallback order:
 
@@ -179,30 +170,21 @@ Timezone fallback order:
 - user profile timezone
 - app timezone from `Config\App`
 
-Example cron:
-
-```cron
-*/15 * * * * cd /opt/ismenos && docker compose exec -T app php spark ismenos:daily-summary
-```
-
 ## Notifications
 
 Apprise and browser push are separate:
 
 - `NOTIFICATIONS_ENABLED` and `APPRISE_API_URL` affect only Apprise transport
 - browser push additionally needs VAPID env plus subscription created in Settings
-- Settings lets admin manage browser push subscriptions, Apprise targets, and daily summary notification rules
+- in Settings each person manages their own devices, Apprise targets, reminders, and daily summaries
 - rules can deliver through Browser Push (`target_id=null`) or Apprise (`target_id=<enabled target>`)
 - Browser Push rule delivery works only when at least one browser/device subscription exists
 - Apprise rule delivery works only when `NOTIFICATIONS_ENABLED=true` and target URL is valid
-- only `daily_summary` rules are supported currently
-- reminder rules are not implemented yet
 - Settings supports current-device unsubscribe and remove-all-device cleanup for current user
 
 Useful commands:
 
 ```sh
-docker compose exec app php spark ismenos:daily-summary
 docker compose exec app php spark ismenos:test-push
 docker compose exec app php spark ismenos:test-push 1
 ```
@@ -246,7 +228,7 @@ Post-update checks:
 - admin login still works
 - login and redirects do not include `/index.php`
 - one NFC scan works
-- scheduled job still exists on host
+- Send test in Settings > Notifications arrives
 
 ## Rollback
 

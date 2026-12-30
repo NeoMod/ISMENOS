@@ -32,7 +32,7 @@ final class NotificationServiceTest extends CIUnitTestCase
             now: '2026-04-25 20:59:00+00:00',
         );
 
-        $this->assertSame(0, $service->sendDailySummary(1));
+        $this->assertSame(0, $service->sendDue(1));
         $this->assertCount(0, $service->sentMessages);
     }
 
@@ -43,7 +43,7 @@ final class NotificationServiceTest extends CIUnitTestCase
             now: '2026-04-25 21:00:00+00:00',
         );
 
-        $this->assertSame(1, $service->sendDailySummary(1));
+        $this->assertSame(1, $service->sendDue(1));
         $this->assertCount(1, $service->sentMessages);
         $this->assertSame('2026-04-25 21:00:00', $service->rulesState()[0]['last_sent_at']);
     }
@@ -55,11 +55,11 @@ final class NotificationServiceTest extends CIUnitTestCase
             now: '2026-04-25 21:00:00+00:00',
         );
 
-        $this->assertSame(1, $service->sendDailySummary(1));
+        $this->assertSame(1, $service->sendDue(1));
 
         $service->setNow('2026-04-25 23:30:00+00:00');
 
-        $this->assertSame(0, $service->sendDailySummary(1));
+        $this->assertSame(0, $service->sendDue(1));
         $this->assertCount(1, $service->sentMessages);
     }
 
@@ -70,11 +70,11 @@ final class NotificationServiceTest extends CIUnitTestCase
             now: '2026-04-25 21:00:00+00:00',
         );
 
-        $this->assertSame(1, $service->sendDailySummary(1));
+        $this->assertSame(1, $service->sendDue(1));
 
         $service->setNow('2026-04-26 21:05:00+00:00');
 
-        $this->assertSame(1, $service->sendDailySummary(1));
+        $this->assertSame(1, $service->sendDue(1));
         $this->assertCount(2, $service->sentMessages);
         $this->assertSame('2026-04-26 21:05:00', $service->rulesState()[0]['last_sent_at']);
     }
@@ -87,7 +87,7 @@ final class NotificationServiceTest extends CIUnitTestCase
             now: '2026-04-25 12:30:00+00:00',
         );
 
-        $this->assertSame(0, $service->sendDailySummary(1));
+        $this->assertSame(0, $service->sendDue(1));
         $this->assertCount(0, $service->sentMessages);
     }
 
@@ -99,7 +99,7 @@ final class NotificationServiceTest extends CIUnitTestCase
             now: '2026-04-25 00:30:00+00:00',
         );
 
-        $this->assertSame(1, $service->sendDailySummary(1));
+        $this->assertSame(1, $service->sendDue(1));
         $this->assertCount(1, $service->sentMessages);
     }
 
@@ -111,7 +111,7 @@ final class NotificationServiceTest extends CIUnitTestCase
             now: '2026-04-25 09:00:00+00:00',
         );
 
-        $this->assertSame(1, $service->sendDailySummary(1));
+        $this->assertSame(1, $service->sendDue(1));
         $this->assertCount(1, $service->sentMessages);
     }
 
@@ -122,7 +122,7 @@ final class NotificationServiceTest extends CIUnitTestCase
             now: '2026-04-25 12:00:00+00:00',
         );
 
-        $this->assertSame(0, $service->sendDailySummary(1));
+        $this->assertSame(0, $service->sendDue(1));
         $this->assertCount(0, $service->sentMessages);
     }
 
@@ -133,7 +133,7 @@ final class NotificationServiceTest extends CIUnitTestCase
             now: '2026-04-25 12:00:00+00:00',
         );
 
-        $this->assertSame(0, $service->sendDailySummary(1));
+        $this->assertSame(0, $service->sendDue(1));
         $this->assertCount(0, $service->sentMessages);
     }
 
@@ -151,7 +151,7 @@ final class NotificationServiceTest extends CIUnitTestCase
             ]],
         );
 
-        $this->assertSame(0, $service->sendDailySummary(1));
+        $this->assertSame(0, $service->sendDue(1));
         $this->assertCount(0, $service->sentMessages);
         $this->assertNull($service->rulesState()[0]['last_sent_at']);
     }
@@ -164,7 +164,7 @@ final class NotificationServiceTest extends CIUnitTestCase
             sendResult: false,
         );
 
-        $this->assertSame(0, $service->sendDailySummary(1));
+        $this->assertSame(0, $service->sendDue(1));
         $this->assertNull($service->rulesState()[0]['last_sent_at']);
     }
 
@@ -177,7 +177,7 @@ final class NotificationServiceTest extends CIUnitTestCase
             pushSendCount: 1,
         );
 
-        $this->assertSame(1, $service->sendDailySummary(1));
+        $this->assertSame(1, $service->sendDue(1));
         $this->assertSame('2026-04-25 21:00:00', $service->rulesState()[0]['last_sent_at']);
         $this->assertCount(1, $service->pushMessages());
     }
@@ -193,7 +193,7 @@ final class NotificationServiceTest extends CIUnitTestCase
             pushSendCount: 1,
         );
 
-        $this->assertSame(1, $service->sendDailySummary(1));
+        $this->assertSame(1, $service->sendDue(1));
         $this->assertCount(0, $service->sentMessages);
         $this->assertCount(1, $service->pushMessages());
         $this->assertNull($service->rulesState()[0]['last_sent_at']);
@@ -208,7 +208,7 @@ final class NotificationServiceTest extends CIUnitTestCase
             pushSendCount: 1,
         );
 
-        $this->assertSame(1, $service->sendDailySummary(1));
+        $this->assertSame(1, $service->sendDue(1));
         $this->assertCount(1, $service->sentMessages);
         $this->assertCount(0, $service->pushMessages());
     }
@@ -328,6 +328,11 @@ final class TestNotificationService extends NotificationService
         return $this->pushService->messages;
     }
 
+    protected function claim(array $rule, \DateTimeImmutable $now): bool
+    {
+        return $this->ruleModel->update($rule['id'], ['last_sent_at' => $now->format('Y-m-d H:i:s')]);
+    }
+
     protected function currentTime(): \DateTimeImmutable
     {
         return $this->now;
@@ -352,6 +357,11 @@ final class FakePushNotificationService extends PushNotificationService
 
     public function __construct(private readonly int $sendCount)
     {
+    }
+
+    public function deliveryProblem(int $userId): ?string
+    {
+        return $this->sendCount > 0 ? null : 'no_devices';
     }
 
     public function sendToUser(int $userId, string $title, string $body, array $options = []): int

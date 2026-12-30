@@ -405,7 +405,7 @@ const SETTINGS_PAGES: Record<string, [group: string, tab?: string]> = {
   Containers: ['Drinks', 'Containers'],
   'Drink types': ['Drinks', 'Types'],
   'NFC tags': ['NFC'],
-  'Daily summary': ['Notifications', 'Summary'],
+  Schedule: ['Notifications', 'Schedule'],
   'Push devices': ['Notifications', 'Devices'],
   'Apprise targets': ['Notifications', 'Apprise'],
   People: ['People'],
@@ -559,7 +559,7 @@ test('dark mode keeps text readable on every screen', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.goto('/');
 
-  for (const name of ['today', 'history', 'stats', 'settings', 'settings/drinks/actions', 'settings/drinks/containers', 'settings/drinks/types', 'settings/nfc', 'settings/notifications/summary', 'settings/notifications/devices', 'settings/notifications/apprise', 'settings/people']) {
+  for (const name of ['today', 'history', 'stats', 'settings', 'settings/drinks/actions', 'settings/drinks/containers', 'settings/drinks/types', 'settings/nfc', 'settings/notifications/schedule', 'settings/notifications/devices', 'settings/notifications/apprise', 'settings/people']) {
     await page.goto(`/#/${name}`);
     await expect(page.locator('main .animate-pulse')).toHaveCount(0);
     // Let the selected tab's highlight finish gliding.
@@ -682,6 +682,45 @@ test('admin adds, resets and turns off a person; others have no People page', as
   await expect(page.getByRole('button', { name: /People/ })).toHaveCount(0);
 });
 
+test('reminders can be added, tested, paused and explain why they cannot be delivered', async ({ page }) => {
+  let rule: Record<string, unknown> | null = null;
+  const calls: [string, string, unknown][] = [];
+  await page.route('**/api/notification-rules**', async (route) => {
+    const request = route.request();
+    if (request.method() === 'GET') return fulfillJson(route, apiOk({ items: rule ? [rule] : [] }));
+    const payload = request.postDataJSON() ?? {};
+    calls.push([request.method(), new URL(request.url()).pathname, payload]);
+    if (request.url().endsWith('/test')) return fulfillJson(route, apiOk({ sent: 0, problem: 'no_devices' }));
+    rule = { id: 5, last_sent_at: null, last_failed_at: null, problem: 'no_devices', ...rule, ...payload };
+    return fulfillJson(route, apiOk({ item: rule }));
+  });
+
+  await page.goto('/#/settings');
+  const section = await openSettingsSection(page, 'Schedule');
+  await section.getByLabel('Until').fill('07:00');
+  await section.getByRole('button', { name: 'Add notification' }).click();
+  await expect(section.getByText('The end time must be after the start time.')).toBeVisible();
+  expect(calls).toEqual([]);
+
+  await section.getByLabel('Until').fill('20:30');
+  await section.getByLabel('At most every').selectOption('90');
+  await section.getByRole('button', { name: 'Add notification' }).click();
+  await expect(section.getByText('At most every 1.5 hours, 08:00 to 20:30')).toBeVisible();
+  expect(calls[0]).toEqual(['POST', '/api/notification-rules', { type: 'behind_goal', target_id: null, send_time: '08:00', timezone: null, end_time: '20:30', interval_minutes: 90, enabled: true }]);
+
+  await expect(section.getByText(/No device is subscribed yet/)).toBeVisible();
+  await section.getByRole('button', { name: 'Send test' }).click();
+  await expect(page.getByRole('alert').or(page.getByRole('status')).getByText(/No device is subscribed yet/)).toBeVisible();
+
+  await section.getByRole('switch').click();
+  await expect(section.getByRole('switch')).toHaveAttribute('aria-checked', 'false');
+  expect(calls.at(-1)).toEqual(['PATCH', '/api/notification-rules/5', { enabled: false }]);
+
+  await section.getByRole('switch').click();
+  await section.getByRole('button', { name: 'Set up this device' }).click();
+  await expect(page.getByRole('region', { name: 'Push devices' }).or(page.getByRole('region', { name: /device/i })).first()).toBeVisible();
+});
+
 test('own password change checks the repeat and reports a wrong current password', async ({ page }) => {
   const sent: unknown[] = [];
   await page.route('**/api/me/password', async (route) => {
@@ -745,7 +784,7 @@ test('phone settings start with the menu and the back button returns to it', asy
 test('only the page itself scrolls, never sideways', async ({ page }) => {
   for (const width of [1440, 1024, 390, 320]) {
     await page.setViewportSize({ width, height: 844 });
-    for (const hash of ['today', 'history', 'stats', 'settings', 'settings/drinks/actions', 'settings/drinks/types', 'settings/nfc', 'settings/notifications/summary', 'settings/people']) {
+    for (const hash of ['today', 'history', 'stats', 'settings', 'settings/drinks/actions', 'settings/drinks/types', 'settings/nfc', 'settings/notifications/schedule', 'settings/people']) {
       await page.goto(`/#/${hash}`);
       await expect(page.locator('main .animate-pulse')).toHaveCount(0);
       const problems = await page.evaluate(() => [

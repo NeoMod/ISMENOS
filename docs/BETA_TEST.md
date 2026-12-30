@@ -59,26 +59,21 @@ Use real deploy where possible. Prefer real phones, real browsers, and pinned pr
 
 - [ ] Browser push subscription works from Settings.
 - [ ] Apprise target can be created, edited, and deleted in Settings.
-- [ ] Browser Push daily summary rule can be created in Settings.
-- [ ] Apprise daily summary rule can be created in Settings.
-- [ ] Disabled daily summary rule does not send.
+- [ ] A reminder and a daily summary can be added, edited, turned off, and deleted in Settings.
+- [ ] Send test reaches a subscribed phone and an Apprise target.
+- [ ] A rule with no subscribed device says so and links to device setup.
+- [ ] A reminder arrives when behind pace, and not shortly after logging a drink or outside its hours.
+- [ ] A turned-off rule does not send.
 - [ ] `php spark ismenos:test-push` sends test browser notification.
 - [ ] Optional Apprise target sends when enabled.
 - [ ] Apprise and browser push can both be enabled together.
-- [ ] Daily summary command runs manually.
-- [ ] Scheduled daily summary remains duplicate-safe across repeated runs.
+- [ ] Daily summary arrives once at its time without a host cron job.
 
 ## Quick Actions
 
 - [ ] Direct Quick Action can be created and logs exact configured `ml`.
 - [ ] Container Quick Action can be created and logs selected container capacity.
 - [ ] UI prevents mixed volume plus container configuration in one Quick Action.
-
-## Scheduled Jobs
-
-- [ ] Host scheduler exists for `php spark ismenos:daily-summary`.
-- [ ] Cron, systemd timer, Unraid script, or equivalent runs every 5 or 15 minutes.
-- [ ] App container does not rely on internal cron.
 
 ## Backup / Restore
 

@@ -17,7 +17,10 @@ class NotificationRuleModel extends Model
         'rule_type',
         'is_enabled',
         'send_time',
+        'end_time',
+        'interval_minutes',
         'timezone',
         'last_sent_at',
+        'last_failed_at',
     ];
 }

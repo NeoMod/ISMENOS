@@ -107,6 +107,15 @@ class PushNotificationService
         return count($subscriptions);
     }
 
+    public function deliveryProblem(int $userId): ?string
+    {
+        if (! $this->isConfigured()) {
+            return 'push_not_configured';
+        }
+
+        return $this->subscriptions->where('user_id', $userId)->findAll() === [] ? 'no_devices' : null;
+    }
+
     public function sendToUser(int $userId, string $title, string $body, array $options = []): int
     {
         if (! $this->isConfigured()) {

@@ -115,12 +115,16 @@ export type NotificationTarget = {
 
 export type NotificationRule = {
   id: number;
-  type: 'daily_summary';
+  type: 'daily_summary' | 'behind_goal';
   enabled: boolean;
   send_time: string;
+  end_time: string | null;
+  interval_minutes: number | null;
   timezone: string | null;
   target_id: number | null;
   last_sent_at?: string | null;
+  last_failed_at?: string | null;
+  problem: string | null;
   created_at?: string | null;
   updated_at?: string | null;
 };
@@ -387,6 +391,7 @@ export const api = {
   notificationRules: () => request<{ items: NotificationRule[] }>('/api/notification-rules'),
   createNotificationRule: (payload: Record<string, unknown>) => request<{ item: NotificationRule }>('/api/notification-rules', { method: 'POST', body: JSON.stringify(payload) }),
   updateNotificationRule: (id: number, payload: Record<string, unknown>) => request<{ item: NotificationRule }>(`/api/notification-rules/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  testNotificationRule: (id: number) => request<{ sent: number; problem: string | null }>(`/api/notification-rules/${id}/test`, { method: 'POST' }),
   deleteNotificationRule: (id: number) => request<{ deleted: boolean }>(`/api/notification-rules/${id}`, { method: 'DELETE' }),
   pushConfig: () => request<PushConfig>('/api/push/config'),
   pushSubscriptions: () => request<{ items: PushSubscriptionItem[] }>('/api/push-subscriptions'),

@@ -14,7 +14,7 @@ import PeoplePanel from '../settings/PeoplePanel.vue';
 import ProfilePanel from '../settings/ProfilePanel.vue';
 import PushDevicesPanel from '../settings/PushDevicesPanel.vue';
 import QuickActionsPanel from '../settings/QuickActionsPanel.vue';
-import SummaryRulesPanel from '../settings/SummaryRulesPanel.vue';
+import SchedulePanel from '../settings/SchedulePanel.vue';
 
 type Page = { value: string; label: string; panel: Component };
 type Group = { id: string; label: string; hint: string; icon: Component; pages: Page[] };
@@ -36,10 +36,10 @@ const GROUPS: Group[] = [
   {
     id: 'notifications',
     label: 'Notifications',
-    hint: 'Daily summary, devices, Apprise',
+    hint: 'Reminders, daily summary, devices',
     icon: Bell,
     pages: [
-      { value: 'notifications/summary', label: 'Summary', panel: SummaryRulesPanel },
+      { value: 'notifications/schedule', label: 'Schedule', panel: SchedulePanel },
       { value: 'notifications/devices', label: 'Devices', panel: PushDevicesPanel },
       { value: 'notifications/apprise', label: 'Apprise', panel: AppriseTargetsPanel },
     ],

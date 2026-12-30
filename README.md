@@ -89,28 +89,22 @@ Apprise and browser push are separate transports.
 
 - `NOTIFICATIONS_ENABLED=true` with `APPRISE_API_URL` enables Apprise sends
 - `PUSH_NOTIFICATIONS_ENABLED=true` plus VAPID keys enables browser push subscriptions in Settings
-- Settings manages push subscriptions, Apprise targets, and daily summary rules
+- Settings manages push subscriptions, Apprise targets, reminders, and daily summaries
 - Settings are grouped into Profile, Drinks, NFC, and Notifications
 - Deleting in Settings needs a press and hold; releasing early cancels
 - Quick actions can be Direct or Container-based
 - Direct Quick Actions log fixed `ml`
 - Container Quick Actions log saved container capacity
 - Quick Action form uses one source of truth at a time, not both volume and container together
-- Daily summary rules can deliver through Browser Push or an Apprise target
+- Reminders arrive only when you are behind an even pace towards your target and have not logged a drink for the chosen time, and only between the hours you set
+- Reminders and daily summaries can deliver through Browser Push or an Apprise target
+- Each one has a Send test button and shows why it cannot be delivered
 - Browser Push rules require at least one subscribed device on the account
 - Apprise rules require `NOTIFICATIONS_ENABLED=true` and valid target URL
 - Settings can remove current device subscription or remove all device subscriptions for current user
-- only `daily_summary` rules are supported currently
-- reminder rules are not implemented yet
 - test browser push with `docker compose exec app php spark ismenos:test-push`
 
-Daily summary jobs do not run automatically inside app container. If daily summaries are enabled, operator must schedule:
-
-```sh
-docker compose exec -T app php spark ismenos:daily-summary
-```
-
-Run via cron, Unraid User Scripts, systemd timer, or similar every 5 or 15 minutes. Command is duplicate-safe, checks enabled `daily_summary` rules only, and sends once each local day after each rule's local `send_time`. `AUTO_MIGRATE` is unrelated to notification scheduling.
+The app container checks every minute what is due, so no cron job is needed. An existing `ismenos:daily-summary` job can be removed; leaving it in place does not send anything twice.
 
 ## Reverse Proxy
 

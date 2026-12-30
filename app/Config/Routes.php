@@ -70,6 +70,7 @@ $routes->group('api', ['filter' => 'authSession'], static function ($routes) {
 
         $routes->post('notification-rules', 'Api\NotificationRulesController::create', $writeFilter);
         $routes->patch('notification-rules/(:num)', 'Api\NotificationRulesController::update/$1', $writeFilter);
+        $routes->post('notification-rules/(:num)/test', 'Api\NotificationRulesController::test/$1', ['filter' => 'rateLimit:notify-test,10,60']);
         $routes->delete('notification-rules/(:num)', 'Api\NotificationRulesController::delete/$1', $writeFilter);
     });
 });
