@@ -1071,8 +1071,8 @@ test('custom intake sends selected drink type', async ({ page }) => {
   await expect(page.getByText('0.90x hydration · 221 ml effective')).toBeVisible();
   await page.getByRole('button', { name: 'Log' }).click();
 
-  expect(postedDrinkTypeId).toBe(3);
-  expect(postedVolumeMl).toBe(245);
+  await expect.poll(() => postedDrinkTypeId).toBe(3);
+  await expect.poll(() => postedVolumeMl).toBe(245);
   await expect(page.getByText('245 ml logged.')).toBeVisible();
 });
 
@@ -1156,7 +1156,7 @@ test('quick action created in settings can be used on today screen', async ({ pa
   await page.getByRole('button', { name: 'Today' }).click();
   await page.getByRole('button', { name: /Espresso/i }).click();
 
-  expect(usedQuickActionId).toBe(5);
+  await expect.poll(() => usedQuickActionId).toBe(5);
   await expect(page.getByText('Espresso logged.')).toBeVisible();
 });
 
@@ -1302,7 +1302,7 @@ test('quick action container mode enforces exclusive payload and preview', async
   await expect(quickActionsCard.getByText('1.00x hydration · 250 ml effective')).toBeVisible();
   await quickActionsCard.getByRole('button', { name: 'Create' }).click();
 
-  expect(createdPayload).toMatchObject({
+  await expect.poll(() => createdPayload).toMatchObject({
     label: 'Bottle',
     volume_ml: null,
     container_id: 1,
@@ -1408,7 +1408,7 @@ test('container enabled false persists after save', async ({ page }) => {
   await containersCard.locator('input[type="checkbox"]').uncheck();
   await containersCard.getByRole('button', { name: 'Save' }).click();
 
-  expect(updatePayload?.is_enabled).toBe(false);
+  await expect.poll(() => updatePayload?.is_enabled).toBe(false);
   await expect(page.getByText('Container saved.')).toBeVisible();
   await expect(containersCard.getByText('Disabled')).toBeVisible();
 });
@@ -1785,7 +1785,7 @@ test('push ui shows current device subscribed and unsubscribe removes matching b
 
   await page.getByRole('button', { name: 'Unsubscribe this device' }).click();
 
-  expect(deletedId).toBe(7);
+  await expect.poll(() => deletedId).toBe(7);
   await expect(page.getByText('Push notifications disabled on this device.').first()).toBeVisible();
 });
 
@@ -1914,7 +1914,7 @@ test('undo needs a full hold, and Recent folds away by itself', async ({ page })
   await page.clock.fastForward(1_200);
   await expect(undo.getByText('Undone')).toBeVisible();
   await page.mouse.up();
-  expect(undos).toBe(1);
+  await expect.poll(() => undos).toBe(1);
 });
 
 test('phone tab bar shrinks, hides on scroll down and returns on scroll up', async ({ page }) => {
