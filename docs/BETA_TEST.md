@@ -35,6 +35,7 @@ Use real deploy where possible. Prefer real phones, real browsers, and pinned pr
 - [ ] `dashboard_redirect` logs the amount, then opens the dashboard.
 - [ ] `custom_url_redirect` redirects correctly.
 - [ ] A tag turned off in Settings fails safely and works again once turned on.
+- [ ] Turning off or deleting a quick action used by an active tag shows a warning first.
 - [ ] Deleting a tag stops its URL and keeps the drinks it logged.
 - [ ] Repeated scans hit rate limit when abused.
 

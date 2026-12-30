@@ -81,7 +81,7 @@ Public confirmation pages should be treated as view-only confirmation, not admin
 ## Writing Tags
 
 1. Sign in to ISMENOS.
-2. Open Settings.
+2. Open Settings → NFC.
 3. Create NFC tag.
 4. Copy returned `short_url`.
 5. Write that URL to NFC tag with Android NFC writing app.

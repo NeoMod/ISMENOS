@@ -393,20 +393,30 @@ async function mockPushEnvironment(page: Page, options: PushEnvironmentOptions =
   }, options);
 }
 
-function settingsSection(page: Page, name: string): Locator {
-  return page.locator('details').filter({ has: page.getByRole('heading', { name }) }).first();
-}
+/** Settings page name → its menu group and, when the group has several pages, its tab. */
+const SETTINGS_PAGES: Record<string, [group: string, tab?: string]> = {
+  Profile: ['Profile'],
+  'Quick actions': ['Drinks', 'Actions'],
+  Containers: ['Drinks', 'Containers'],
+  'Drink types': ['Drinks', 'Types'],
+  'NFC tags': ['NFC'],
+  'Daily summary': ['Notifications', 'Summary'],
+  'Push devices': ['Notifications', 'Devices'],
+  'Apprise targets': ['Notifications', 'Apprise'],
+};
 
 async function openSettingsSection(page: Page, name: string): Promise<Locator> {
-  const section = settingsSection(page, name);
-  const isOpen = await section.evaluate((element) => element.hasAttribute('open'));
-
-  if (!isOpen) {
-    await section.locator('summary').click();
+  const [group, tab] = SETTINGS_PAGES[name];
+  await page.getByRole('navigation', { name: 'Settings' }).getByRole('button', { name: group }).click();
+  if (tab) {
+    await page.getByRole('group', { name: group }).getByRole('button', { name: tab }).click();
   }
 
-  return section;
+  return page.getByRole('region', { name, exact: true });
 }
+
+/** Longer than the hold needed to confirm a delete. */
+const HOLD = { delay: 1200 };
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
@@ -543,8 +553,11 @@ test('dark mode keeps text readable on every screen', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.goto('/');
 
-  for (const name of ['Today', 'History', 'Stats', 'Settings']) {
-    await page.locator('nav').getByRole('button', { name }).click();
+  for (const name of ['today', 'history', 'stats', 'settings', 'settings/drinks/actions', 'settings/drinks/containers', 'settings/drinks/types', 'settings/nfc', 'settings/notifications/summary', 'settings/notifications/devices', 'settings/notifications/apprise']) {
+    await page.goto(`/#/${name}`);
+    await expect(page.locator('main .animate-pulse')).toHaveCount(0);
+    // Let the selected tab's highlight finish gliding.
+    await page.waitForTimeout(350);
     // Text whose colour is close to its background, measured as WCAG contrast.
     const unreadable = await page.evaluate(() => {
       const context = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
@@ -597,34 +610,58 @@ test('mobile stats keeps bottom nav visible', async ({ page }) => {
   await expect(page.getByText('Completion')).toBeVisible();
 });
 
-test('settings sections collapse by default except profile', async ({ page }) => {
+test('settings opens every page from its menu', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Settings' }).click();
+  await expect(page.getByRole('region', { name: 'Profile' })).toBeVisible();
 
-  await expect(settingsSection(page, 'Profile')).toHaveAttribute('open', '');
-  await expect(settingsSection(page, 'Push devices')).not.toHaveAttribute('open', '');
-  await expect(settingsSection(page, 'Notifications')).not.toHaveAttribute('open', '');
-  await expect(settingsSection(page, 'Quick Actions')).not.toHaveAttribute('open', '');
-  await expect(settingsSection(page, 'NFC')).not.toHaveAttribute('open', '');
-  await expect(settingsSection(page, 'Containers')).not.toHaveAttribute('open', '');
-  await expect(settingsSection(page, 'Drink types')).not.toHaveAttribute('open', '');
-});
+  for (const name of Object.keys(SETTINGS_PAGES)) {
+    const section = await openSettingsSection(page, name);
+    await expect(section.getByRole('heading', { name, exact: true })).toBeVisible();
+  }
 
-test('nfc page visible from settings', async ({ page }) => {
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Settings' }).click();
   const pushDevices = await openSettingsSection(page, 'Push devices');
-  const nfc = await openSettingsSection(page, 'NFC');
-
-  await expect(page.getByRole('heading', { name: 'Notifications' })).toBeVisible();
   await expect(pushDevices.getByRole('button', { name: 'Subscribe this device', exact: true })).toBeVisible();
   await expect(pushDevices.getByText('Permission', { exact: true })).toBeVisible();
   await expect(pushDevices.getByText('This device', { exact: true })).toBeVisible();
   await expect(pushDevices.getByText('Account subscriptions')).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Apprise Targets' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Daily Summary Rules' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'NFC' })).toBeVisible();
-  await expect(nfc.getByRole('button', { name: 'Create NFC tag' })).toBeVisible();
+
+  await page.reload();
+  await expect(pushDevices).toBeVisible();
+});
+
+test('phone settings start with the menu and the back button returns to it', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Settings' }).click();
+  const menu = page.getByRole('navigation', { name: 'Settings' });
+  await expect(menu).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Profile' })).toBeHidden();
+
+  const nfc = await openSettingsSection(page, 'NFC tags');
+  await expect(nfc).toBeVisible();
+  await expect(menu).toBeHidden();
+  await page.goBack();
+  await expect(menu).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: 'Quick log' })).toBeVisible();
+});
+
+test('only the page itself scrolls, never sideways', async ({ page }) => {
+  for (const width of [1440, 1024, 390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const hash of ['today', 'history', 'stats', 'settings', 'settings/drinks/actions', 'settings/drinks/types', 'settings/nfc', 'settings/notifications/summary']) {
+      await page.goto(`/#/${hash}`);
+      await expect(page.locator('main .animate-pulse')).toHaveCount(0);
+      const problems = await page.evaluate(() => [
+        ...(document.documentElement.scrollWidth > window.innerWidth ? ['page scrolls sideways'] : []),
+        ...[...document.querySelectorAll('body *')]
+          .filter((element) => /auto|scroll/.test(getComputedStyle(element).overflowY) && element.tagName !== 'TEXTAREA' && element.scrollHeight > element.clientHeight)
+          .map((element) => element.className),
+      ]);
+      expect(problems, `${hash} at ${width}px`).toEqual([]);
+    }
+  }
 });
 
 test('service worker file is public and served', async ({ page }) => {
@@ -735,7 +772,7 @@ test('profile validation error stays inline', async ({ page }) => {
 test('successful profile save shows success feedback', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Settings' }).click();
-  await settingsSection(page, 'Profile').getByLabel('Name').fill('Saved User');
+  await page.getByRole('region', { name: 'Profile' }).getByLabel('Name').fill('Saved User');
   await page.getByRole('button', { name: 'Save' }).click();
 
   await expect(page.getByText('Profile saved.')).toBeVisible();
@@ -821,9 +858,8 @@ test('quick action created in settings can be used on today screen', async ({ pa
 
   await page.goto('/');
   await page.getByRole('button', { name: 'Settings' }).click();
-  await page.getByRole('button', { name: 'New action' }).click();
-  const quickActionsCard = settingsSection(page, 'Quick Actions');
-  await expect(quickActionsCard).toHaveJSProperty('open', true);
+  const quickActionsCard = await openSettingsSection(page, 'Quick actions');
+  await quickActionsCard.getByRole('button', { name: 'New action' }).click();
   await quickActionsCard.getByRole('heading', { name: 'Quick Actions' }).scrollIntoViewIfNeeded();
   await expect(quickActionsCard.getByLabel('Name')).toBeFocused();
   await expect(quickActionsCard.getByText('Create new action')).toBeVisible();
@@ -882,7 +918,7 @@ test('quick action switch hides and restores the action on Today', async ({ page
   await page.goto('/');
   await expect(page.getByRole('button', { name: /^Sip/ })).toBeVisible();
   await page.getByRole('button', { name: 'Settings' }).click();
-  const card = await openSettingsSection(page, 'Quick Actions');
+  const card = await openSettingsSection(page, 'Quick actions');
   const actionSwitch = card.getByRole('switch', { name: 'Sip enabled' });
   await actionSwitch.click();
   await expect(actionSwitch).not.toBeChecked();
@@ -891,12 +927,62 @@ test('quick action switch hides and restores the action on Today', async ({ page
   await expect(page.getByRole('button', { name: /^Sip/ })).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Settings' }).click();
-  await openSettingsSection(page, 'Quick Actions');
+  await openSettingsSection(page, 'Quick actions');
   await actionSwitch.click();
   await expect(actionSwitch).toBeChecked();
   await page.getByRole('button', { name: 'Today' }).click();
   await expect(page.getByRole('button', { name: /^Sip/ })).toBeVisible();
   expect(payloads).toEqual([{ is_enabled: 0 }, { is_enabled: 1 }]);
+});
+
+test('turning off a quick action warns when an NFC tag uses it', async ({ page }) => {
+  const action = { id: 1, label: 'Sip', volume_ml: 100, drink_type_id: 1, container_id: null, icon: 'sip', color: '#1479f2', is_enabled: 1, sort_order: 10 };
+  let updates = 0;
+
+  await mockApi(page, (method, path) => {
+    if (path === '/api/quick-actions' && method === 'GET') {
+      return apiOk({ items: [action] });
+    }
+    if (path === '/api/nfc-tags' && method === 'GET') {
+      return apiOk({ items: [{ id: 1, label: 'Desk tag', mode: 'confirmation_page', action_type: 'log_intake', quick_action_id: 1, is_enabled: 1 }] });
+    }
+    if (path === '/api/quick-actions/1' && method === 'PATCH') {
+      updates += 1;
+      action.is_enabled = 0;
+      return apiOk({ item: action });
+    }
+
+    return defaultApiResponse(method, path);
+  });
+
+  await page.goto('/#/settings/drinks/actions');
+  const card = page.getByRole('region', { name: 'Quick actions' });
+  await expect(card.getByText('Used by NFC tag "Desk tag".')).toBeVisible();
+
+  const messages: string[] = [];
+  await page.exposeFunction('recordConfirm', (message: string) => { messages.push(message); });
+  const answer = (value: boolean) => page.evaluate((result) => {
+    window.confirm = (message) => {
+      (window as unknown as { recordConfirm: (text?: string) => void }).recordConfirm(message);
+      return result;
+    };
+  }, value);
+
+  const actionSwitch = card.getByRole('switch', { name: 'Sip enabled' });
+  await answer(false);
+  await actionSwitch.click();
+  await expect.poll(() => messages.length).toBe(1);
+  expect(messages[0]).toContain('NFC tag "Desk tag" will show an error');
+  await expect(actionSwitch).toBeChecked();
+  expect(updates).toBe(0);
+
+  await answer(true);
+  await actionSwitch.click();
+  await expect(actionSwitch).not.toBeChecked();
+  await expect(card.getByText('NFC tag "Desk tag" cannot log while this is off.')).toBeVisible();
+
+  const nfc = await openSettingsSection(page, 'NFC tags');
+  await expect(nfc.getByText('Its quick action is off or deleted, so scanning shows an error.')).toBeVisible();
 });
 
 test('quick action container mode enforces exclusive payload and preview', async ({ page }) => {
@@ -941,8 +1027,8 @@ test('quick action container mode enforces exclusive payload and preview', async
 
   await page.goto('/');
   await page.getByRole('button', { name: 'Settings' }).click();
-  await page.getByRole('button', { name: 'New action' }).click();
-  const quickActionsCard = settingsSection(page, 'Quick Actions');
+  const quickActionsCard = await openSettingsSection(page, 'Quick actions');
+  await quickActionsCard.getByRole('button', { name: 'New action' }).click();
 
   await quickActionsCard.getByLabel('Name').fill('Bottle');
   await quickActionsCard.getByRole('button', { name: 'Container' }).click();
@@ -1016,7 +1102,7 @@ test('container management supports create edit delete flow', async ({ page }) =
   await expect(containersCard.getByText('Big Mug')).toBeVisible();
   expect(updatedPayload).toEqual({ name: 'Big Mug', capacity_ml: 400, is_enabled: true });
 
-  await containersCard.getByRole('button', { name: 'Delete' }).last().click();
+  await containersCard.getByRole('button', { name: 'Delete' }).last().click(HOLD);
   await expect(page.getByText('Container deleted.')).toBeVisible();
 });
 
@@ -1085,7 +1171,7 @@ test('nfc tag url clears on form change, and tags can be turned off and deleted'
 
   await page.goto('/');
   await page.getByRole('button', { name: 'Settings' }).click();
-  const nfc = await openSettingsSection(page, 'NFC');
+  const nfc = await openSettingsSection(page, 'NFC tags');
   await nfc.getByLabel('NFC mode').selectOption('dashboard_redirect');
   await expect(nfc.getByText('Runs the action, then opens the dashboard straight away.')).toBeVisible();
   await nfc.getByRole('button', { name: 'Create NFC tag' }).click();
@@ -1105,18 +1191,19 @@ test('nfc tag url clears on form change, and tags can be turned off and deleted'
   await expect(tagSwitch).toBeChecked();
   await expect(nfc.getByText('Dashboard · Log · On')).toBeVisible();
 
-  await page.evaluate(() => { window.confirm = () => false; });
-  await nfc.getByRole('button', { name: 'Delete Desk glass' }).click();
+  const deleteTag = nfc.getByRole('button', { name: 'Delete Desk glass' });
+  await deleteTag.click({ delay: 200 });
+  await expect(page.getByText('Keep holding to confirm: Delete Desk glass.')).toBeVisible();
   await expect(nfc.getByText('Dashboard · Log · On')).toBeVisible();
-  await page.evaluate(() => { window.confirm = () => true; });
-  await nfc.getByRole('button', { name: 'Delete Desk glass' }).click();
+  await deleteTag.focus();
+  await page.keyboard.press('Enter', { delay: 1200 });
   await expect(nfc.getByText('Dashboard · Log · On')).toHaveCount(0);
 });
 
 test('nfc direct volume hides container and quick action mode inherits fields', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Settings' }).click();
-  const nfcCard = await openSettingsSection(page, 'NFC');
+  const nfcCard = await openSettingsSection(page, 'NFC tags');
 
   await expect(nfcCard.getByRole('button', { name: 'Direct' })).toBeVisible();
   await expect(nfcCard.getByRole('button', { name: 'Container' })).toBeVisible();
@@ -1196,7 +1283,7 @@ test('drink type management supports create edit delete flow', async ({ page }) 
   await expect(page.getByText('Drink type saved.')).toBeVisible();
   await expect(drinkTypesCard.getByText('Fresh Juice')).toBeVisible();
 
-  await drinkTypesCard.getByRole('button', { name: 'Delete' }).last().click();
+  await drinkTypesCard.getByRole('button', { name: 'Delete' }).last().click(HOLD);
   await expect(page.getByText('Drink type deleted.')).toBeVisible();
 });
 
@@ -1472,14 +1559,11 @@ test('remove all devices deletes all backend subscriptions and unsubscribes curr
   await expect(page.getByText('2 devices')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Remove all devices' })).toBeVisible();
 
-  await page.getByRole('button', { name: 'Remove all devices' }).click();
+  await page.getByRole('button', { name: 'Remove all devices' }).click(HOLD);
 
   expect(deleteAllCalls).toBe(1);
   await expect(page.getByText('All push subscriptions removed.').first()).toBeVisible();
   await expect(page.getByText('No devices')).toBeVisible();
   await expect(page.getByText('Not subscribed', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Subscribe this device', exact: true })).toBeVisible();
-
-  const confirmMessages = await page.evaluate(() => (window as typeof window & { __ismenosConfirmMessages?: string[] }).__ismenosConfirmMessages ?? []);
-  expect(confirmMessages).toContain('Remove all push subscriptions from all devices?');
 });

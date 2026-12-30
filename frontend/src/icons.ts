@@ -1,5 +1,6 @@
 import type { Component } from 'vue';
-import { Beer, Citrus, Coffee, CupSoda, Droplet, GlassWater, Leaf, Milk, Wine, Zap } from 'lucide-vue-next';
+import { Beer, Citrus, Coffee, CupSoda, Droplet, GlassWater, Leaf, Milk, Plus, Wine, Zap } from 'lucide-vue-next';
+import type { QuickAction } from './api';
 
 const DRINK_ICONS: [RegExp, Component][] = [
   [/coffee|espresso|cappuccino|caff/i, Coffee],
@@ -28,4 +29,11 @@ export function drinkIcon(name: string): Component {
 export function containerIcon(name: string, capacityMl: number | null): Component {
   return CONTAINER_ICONS.find(([pattern]) => pattern.test(name))?.[1]
     ?? (capacityMl !== null && capacityMl >= 500 ? Milk : GlassWater);
+}
+
+export function quickIcon(action: QuickAction) {
+  if (action.label.toLowerCase().includes('glass')) return CupSoda;
+  if (action.label.toLowerCase().includes('bottle')) return Milk;
+  if (action.label.toLowerCase().includes('custom')) return Plus;
+  return Droplet;
 }
