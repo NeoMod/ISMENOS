@@ -139,6 +139,12 @@ class PushNotificationService
                 continue;
             }
 
+            // The endpoint is a secret address, so only its host is logged.
+            log_message('warning', 'Browser push to {host} failed: {reason}', [
+                'host' => parse_url((string) ($report['endpoint'] ?? ''), PHP_URL_HOST) ?: 'unknown',
+                'reason' => str_replace((string) ($report['endpoint'] ?? ''), '[endpoint]', (string) ($report['reason'] ?? 'no reason given')),
+            ]);
+
             if (($report['expired'] ?? false) === true) {
                 $this->deleteByEndpoint($userId, (string) ($report['endpoint'] ?? ''));
             }
@@ -205,11 +211,20 @@ class PushNotificationService
      */
     protected function dispatchNotifications(array $subscriptions, string $payload, array $options = []): array
     {
-        $webPush = $this->createWebPushClient($options);
+        // With wrong keys the push client cannot even be built; report that as undelivered instead of an unexplained 500.
+        try {
+            $webPush = $this->createWebPushClient($options);
+        } catch (\ErrorException | InvalidArgumentException $exception) {
+            log_message('error', 'Browser push cannot start: {message} Check the PUSH_VAPID_* settings.', ['message' => $exception->getMessage()]);
+
+            return [];
+        }
 
         foreach ($subscriptions as $subscription) {
             $webPush->queueNotification(
                 \Minishlink\WebPush\Subscription::create([
+                    // The current standard (RFC 8291); the library still defaults to a draft that some push services reject.
+                    'contentEncoding' => 'aes128gcm',
                     'endpoint' => $subscription['endpoint'],
                     'keys' => [
                         'p256dh' => $subscription['p256dh'],
@@ -253,7 +268,8 @@ class PushNotificationService
             'contentType' => 'application/json',
         ];
 
-        $client = new \Minishlink\WebPush\WebPush($auth, $defaultOptions);
+        // Without a logger the library raises PHP notices, which CodeIgniter turns into exceptions.
+        $client = new \Minishlink\WebPush\WebPush($auth, $defaultOptions, logger: service('logger'));
         $client->setReuseVAPIDHeaders(true);
 
         return $client;

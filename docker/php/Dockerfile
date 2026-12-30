@@ -40,6 +40,7 @@ RUN apt-get update \
         curl \
         git \
         libcurl4-openssl-dev \
+        libgmp-dev \
         libicu-dev \
         libonig-dev \
         libzip-dev \
@@ -47,6 +48,7 @@ RUN apt-get update \
         unzip \
         zip \
     && docker-php-ext-install -j"$(nproc)" \
+        gmp \
         intl \
         mbstring \
         mysqli \

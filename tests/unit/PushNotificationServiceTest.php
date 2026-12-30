@@ -208,6 +208,32 @@ final class PushNotificationServiceTest extends CIUnitTestCase
     /**
      * @return array<string, mixed>
      */
+    public function testARealPushClientReportsFailuresInsteadOfThrowing(): void
+    {
+        try {
+            openssl_pkey_new(['curve_name' => 'prime256v1', 'private_key_type' => OPENSSL_KEYTYPE_EC]);
+        } catch (\ErrorException $exception) {
+            $this->markTestSkipped('This PHP cannot create keys: ' . $exception->getMessage());
+        }
+
+        $keys = \Minishlink\WebPush\VAPID::createVapidKeys();
+        $browser = \Minishlink\WebPush\VAPID::createVapidKeys();
+        // Nothing listens on this port, so the send itself must fail, but only after encryption and signing worked.
+        $subscriptions = new InMemoryPushSubscriptionModel([['id' => 1, 'user_id' => 7, 'endpoint' => 'https://127.0.0.1:9/secret', 'p256dh' => $browser['publicKey'], 'auth' => rtrim(strtr(base64_encode(random_bytes(16)), '+/', '-_'), '='), 'content_encoding' => 'aes128gcm']]);
+        $config = $this->pushConfig();
+        $config->enabled = true;
+        $config->vapidSubject = 'mailto:admin@example.test';
+        $config->vapidPublicKey = $keys['publicKey'];
+        $config->vapidPrivateKey = $keys['privateKey'];
+
+        $this->assertSame(0, (new PushNotificationService($subscriptions, $config))->sendToUser(7, 'Title', 'Body'));
+        $this->assertLogContains('warning', 'Browser push to 127.0.0.1 failed');
+
+        $config->vapidPrivateKey = 'wrong';
+        $this->assertSame(0, (new PushNotificationService($subscriptions, $config))->sendToUser(7, 'Title', 'Body'));
+        $this->assertLogContains('error', 'Browser push cannot start');
+    }
+
     private function subscriptionPayload(string $endpoint, string $p256dh = 'pkey'): array
     {
         return [
