@@ -1,83 +1,98 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, defineAsyncComponent } from 'vue';
+import { CalendarCheck, Droplets, Flame, Trophy } from 'lucide-vue-next';
+import SegmentedControl from '../components/SegmentedControl.vue';
 import { dayLabel } from '../format';
-import { formatVolume, loading, profile, weekly } from '../store';
+import { formatVolume, loadStats, loading, stats, statsLoading, statsRangeDays } from '../store';
 
-const weeklyAverageMl = computed(() => Math.round(weekly.value.totals.effective_volume_ml / Math.max(weekly.value.days.length, 1)));
+// ECharts is large; load it only when this page opens.
+const IntakeChart = defineAsyncComponent(() => import('../components/IntakeChart.vue'));
 
-const weeklyDays = computed(() => weekly.value.days.map((day) => {
-  const target = Math.max(day.target_ml || profile.value.daily_target_ml || 1, 1);
-  const effective = Math.max(day.effective_volume_ml || day.volume_ml || 0, 0);
-  const percent = Math.max(Math.round((effective / target) * 100), 0);
+const RANGES = [
+  { value: 7, label: '7 days' },
+  { value: 30, label: '30 days' },
+  { value: 90, label: '90 days' },
+];
 
-  return {
-    ...day,
-    label: dayLabel(day.date),
-    effective,
-    target,
-    percent,
-    barPercent: Math.min(percent, 100),
-  };
-}));
+const days = computed(() => stats.value.days);
+const newestFirst = computed(() => days.value.slice().reverse());
+const reached = (day: { effective_volume_ml: number; target_ml: number }) => day.effective_volume_ml >= day.target_ml;
+
+// Today still counts as open: an unfinished day does not break the streak.
+const streak = computed(() => {
+  const list = newestFirst.value;
+  const start = list.length && !reached(list[0]) ? 1 : 0;
+  const end = list.findIndex((day, index) => index >= start && !reached(day));
+  return (end === -1 ? list.length : end) - start;
+});
+
+const best = computed(() => days.value.reduce<(typeof days.value)[number] | null>((top, day) => (day.effective_volume_ml > (top?.effective_volume_ml ?? 0) ? day : top), null));
+
+const tiles = computed(() => [
+  { label: 'Daily average', value: formatVolume(Math.round(stats.value.totals.effective_volume_ml / Math.max(days.value.length, 1))), note: `${Math.round(stats.value.totals.percent)}% of target`, icon: Droplets },
+  { label: 'Target reached', value: `${days.value.filter(reached).length} of ${days.value.length}`, note: 'days', icon: CalendarCheck },
+  { label: 'Current streak', value: streak.value === 1 ? '1 day' : `${streak.value} days`, note: streak.value === days.value.length ? 'the whole range' : 'in a row', icon: Flame },
+  { label: 'Best day', value: best.value ? formatVolume(best.value.effective_volume_ml) : '–', note: best.value ? dayLabel(best.value.date) : 'nothing logged yet', icon: Trophy },
+]);
 </script>
 
 <template>
-  <section class="space-y-4 lg:gap-5 lg:space-y-0 lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:items-start">
-    <template v-if="loading">
-      <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-calm dark:border-slate-800 dark:bg-slate-900" role="status">
-        <p class="text-sm font-semibold text-slate-500 dark:text-slate-400">Loading stats…</p>
-        <div class="mt-4 space-y-3">
-          <div class="h-20 animate-pulse rounded-2xl bg-slate-100 dark:bg-slate-800" />
-          <div class="h-20 animate-pulse rounded-2xl bg-slate-100 dark:bg-slate-800" />
-          <div class="h-20 animate-pulse rounded-2xl bg-slate-100 dark:bg-slate-800" />
-        </div>
-      </div>
-    </template>
+  <section class="space-y-4 lg:space-y-5">
+    <div v-if="loading" class="rounded-2xl border border-slate-200 bg-white p-4 shadow-calm dark:border-slate-800 dark:bg-slate-900" role="status">
+      <p class="text-sm font-semibold text-slate-500 dark:text-slate-400">Loading stats…</p>
+      <div class="mt-4 h-64 animate-pulse rounded-2xl bg-slate-100 dark:bg-slate-800" />
+    </div>
     <template v-else>
-    <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-calm dark:border-slate-800 dark:bg-slate-900">
-      <div class="mb-2">
-        <h2 class="text-lg font-extrabold">Last 7 days</h2>
-        <p class="text-sm font-medium text-slate-500 dark:text-slate-400">Each bar shows progress toward your daily target.</p>
-      </div>
-      <div v-if="weeklyDays.length" class="space-y-3">
-        <div
-          v-for="day in weeklyDays"
-          :key="day.date"
-          class="rounded-2xl border border-slate-200/80 bg-slate-50/90 p-3 dark:border-slate-800 dark:bg-slate-950/60"
-        >
-          <div class="flex items-start justify-between gap-3">
-            <div class="min-w-0">
-              <p class="font-bold">{{ day.label }}</p>
-              <p class="text-sm font-medium text-slate-500 dark:text-slate-400">{{ formatVolume(day.effective) }} of {{ formatVolume(day.target) }}</p>
-            </div>
-            <span class="shrink-0 rounded-full bg-slate-900 px-2.5 py-1 text-xs font-bold text-white dark:bg-slate-100 dark:text-slate-900">{{ day.percent }}%</span>
+      <SegmentedControl class="lg:w-96" :model-value="statsRangeDays" :options="RANGES" :disabled="statsLoading" label="Stats range" @update:model-value="loadStats($event)" />
+
+      <div class="space-y-4 transition-opacity lg:space-y-5" :class="{ 'opacity-60': statsLoading }" :aria-busy="statsLoading">
+        <dl class="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-5">
+          <div v-for="tile in tiles" :key="tile.label" class="rounded-2xl border border-slate-200 bg-white p-4 shadow-calm lg:p-5 dark:border-slate-800 dark:bg-slate-900">
+            <dt class="flex items-center gap-2 text-sm font-semibold text-slate-500 dark:text-slate-400">
+              <component :is="tile.icon" class="h-4 w-4 shrink-0 text-water" aria-hidden="true" />
+              {{ tile.label }}
+            </dt>
+            <dd class="mt-2 text-2xl font-extrabold">{{ tile.value }}</dd>
+            <dd class="text-sm font-medium text-slate-500 dark:text-slate-400">{{ tile.note }}</dd>
           </div>
-          <div class="mt-3 h-3 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
-            <div
-              class="h-full rounded-full bg-gradient-to-r from-cyan-500 via-sky-500 to-emerald-500 transition-all duration-500"
-              :style="{ width: `${day.barPercent}%` }"
-            />
+        </dl>
+
+        <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-calm lg:p-6 dark:border-slate-800 dark:bg-slate-900">
+          <h2 class="text-lg font-extrabold">Last {{ statsRangeDays }} days</h2>
+          <div class="mb-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-1 text-sm font-medium text-slate-500 dark:text-slate-400">
+            <p>Water per day, adjusted for hydration.</p>
+            <p v-if="newestFirst.length" class="flex items-center gap-2">
+              <span class="w-6 border-t-2 border-dashed border-slate-500 dark:border-slate-400" aria-hidden="true" />
+              Target {{ formatVolume(newestFirst[0].target_ml) }}
+            </p>
           </div>
-          <div class="mt-2 flex items-center justify-between text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">
-            <span>{{ day.event_count }} events</span>
-            <span>{{ day.percent > 100 ? `${day.percent - 100}% over` : `${Math.max(100 - day.percent, 0)}% left` }}</span>
-          </div>
+          <div class="min-h-64 lg:min-h-80"><IntakeChart :days="days" /></div>
         </div>
+
+        <details class="group rounded-2xl border border-slate-200 bg-white p-4 shadow-calm lg:p-6 dark:border-slate-800 dark:bg-slate-900" :open="statsRangeDays === 7">
+          <summary class="cursor-pointer text-lg font-extrabold">Day by day</summary>
+          <table class="mt-3 w-full text-left text-sm font-medium">
+            <thead class="text-slate-500 dark:text-slate-400">
+              <tr>
+                <th class="py-2 pr-2 font-semibold" scope="col">Day</th>
+                <th class="py-2 pr-2 text-right font-semibold" scope="col">Water</th>
+                <th class="hidden py-2 pr-2 text-right font-semibold sm:table-cell" scope="col">Target</th>
+                <th class="hidden py-2 pr-2 text-right font-semibold sm:table-cell" scope="col">Drinks</th>
+                <th class="py-2 text-right font-semibold" scope="col">Progress</th>
+              </tr>
+            </thead>
+            <tbody class="tabular-nums">
+              <tr v-for="day in newestFirst" :key="day.date" class="border-t border-slate-200 dark:border-slate-800">
+                <th class="py-2.5 pr-2 font-bold" scope="row">{{ dayLabel(day.date) }}</th>
+                <td class="py-2.5 pr-2 text-right">{{ formatVolume(day.effective_volume_ml) }}</td>
+                <td class="hidden py-2.5 pr-2 text-right text-slate-500 sm:table-cell dark:text-slate-400">{{ formatVolume(day.target_ml) }}</td>
+                <td class="hidden py-2.5 pr-2 text-right text-slate-500 sm:table-cell dark:text-slate-400">{{ day.event_count }}</td>
+                <td class="py-2.5 text-right font-bold">{{ Math.round(day.percent) }}%</td>
+              </tr>
+            </tbody>
+          </table>
+        </details>
       </div>
-      <div v-else class="rounded-2xl bg-slate-50 px-4 py-6 text-sm font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400">
-        No stats yet.
-      </div>
-    </div>
-    <div class="grid grid-cols-2 gap-3">
-      <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-calm dark:border-slate-800 dark:bg-slate-900">
-        <p class="text-sm font-semibold text-slate-500 dark:text-slate-400">Average</p>
-        <p class="mt-2 text-2xl font-extrabold">{{ formatVolume(weeklyAverageMl) }}</p>
-      </div>
-      <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-calm dark:border-slate-800 dark:bg-slate-900">
-        <p class="text-sm font-semibold text-slate-500 dark:text-slate-400">Completion</p>
-        <p class="mt-2 text-2xl font-extrabold">{{ weekly.totals.percent }}%</p>
-      </div>
-    </div>
     </template>
   </section>
 </template>

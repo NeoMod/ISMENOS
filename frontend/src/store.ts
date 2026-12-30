@@ -1,5 +1,5 @@
 import { computed, ref } from 'vue';
-import { api, type Container, type DrinkType, type IntakeEvent, type NfcTag, type Profile, type QuickAction, type StatsPayload } from './api';
+import { api, type Account, type Container, type DrinkType, type IntakeEvent, type NfcTag, type Profile, type QuickAction, type StatsPayload } from './api';
 import { hydrationFactorLabel, hydrationFactorValue, isoDate } from './format';
 import { errorMessage, flagValue, normalizedId } from './forms';
 
@@ -24,10 +24,13 @@ export const profile = ref<Profile>({
   theme: 'system',
 });
 
+export const account = ref<Account>({ login_name: '', is_admin: false });
 export const today = ref<StatsPayload>(emptyStats());
 export const history = ref<StatsPayload>(emptyStats());
 export const historyRangeDays = ref(DEFAULT_HISTORY_RANGE_DAYS);
-export const weekly = ref<StatsPayload>(emptyStats());
+export const statsRangeDays = ref(7);
+export const statsLoading = ref(false);
+export const stats = ref<StatsPayload>(emptyStats());
 
 export const quickActions = ref<QuickAction[]>([
   { id: 1, label: 'Sip', volume_ml: 100, drink_type_id: 1, container_id: null, icon: 'sip', color: '#1479f2', is_enabled: 1, sort_order: 10 },
@@ -173,20 +176,21 @@ export async function loadAll() {
   error.value = '';
 
   try {
-    const [me, todayData, historyData, weeklyData, actions, drinks, containerData, tags] = await Promise.all([
+    const [me, todayData, historyData, statsData, actions, drinks, containerData, tags] = await Promise.all([
       api.me(),
       api.today(),
       api.history(historyQuery(historyRangeDays.value)),
-      api.weekly(),
+      fetchStats(statsRangeDays.value),
       api.quickActions(),
       api.drinkTypes(),
       api.containers(),
       api.nfcTags(),
     ]);
     profile.value = me.profile;
+    account.value = me.account;
     today.value = todayData;
     history.value = historyData;
-    weekly.value = weeklyData;
+    stats.value = statsData;
     quickActions.value = actions.items.length ? actions.items : quickActions.value;
     drinkTypes.value = drinks.items.length ? drinks.items : drinkTypes.value;
     containers.value = containerData.items;
@@ -210,15 +214,33 @@ export async function loadHistory(days = historyRangeDays.value) {
   }
 }
 
+// The weekly endpoint ends on today in the profile's timezone; longer ranges use the device's date, like History.
+function fetchStats(days: number) {
+  return days === 7 ? api.weekly() : api.history(historyQuery(days));
+}
+
+export async function loadStats(days: number) {
+  statsLoading.value = true;
+
+  try {
+    stats.value = await fetchStats(days);
+    statsRangeDays.value = days;
+  } catch (caught) {
+    showToast('error', errorMessage(caught));
+  } finally {
+    statsLoading.value = false;
+  }
+}
+
 export async function refreshStats() {
-  const [todayData, historyData, weeklyData] = await Promise.all([
+  const [todayData, historyData, statsData] = await Promise.all([
     api.today(),
     api.history(historyQuery(historyRangeDays.value)),
-    api.weekly(),
+    fetchStats(statsRangeDays.value),
   ]);
   today.value = todayData;
   history.value = historyData;
-  weekly.value = weeklyData;
+  stats.value = statsData;
 }
 
 export async function runMutation(

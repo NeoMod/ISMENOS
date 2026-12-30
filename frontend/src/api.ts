@@ -7,6 +7,10 @@ export type Profile = {
   theme: 'light' | 'dark' | 'system';
 };
 
+export type Account = { login_name: string; is_admin: boolean };
+
+export type UserAccount = Account & { id: number; display_name: string; is_enabled: boolean };
+
 export type IntakeEvent = {
   id: number;
   event_time: string;
@@ -349,12 +353,15 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 }
 
 export const api = {
-  me: () => request<{ profile: Profile }>('/api/me'),
+  me: () => request<{ profile: Profile; account: Account }>('/api/me'),
+  changePassword: (current_password: string, new_password: string) => request<{ changed: boolean }>('/api/me/password', { method: 'POST', body: JSON.stringify({ current_password, new_password }) }),
+  users: () => request<{ items: UserAccount[] }>('/api/users'),
+  createUser: (payload: Record<string, unknown>) => request<{ item: UserAccount }>('/api/users', { method: 'POST', body: JSON.stringify(payload) }),
+  updateUser: (id: number, payload: Record<string, unknown>) => request<{ item: UserAccount }>(`/api/users/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
   updateMe: (payload: Partial<Profile>) => request<{ profile: Profile }>('/api/me', { method: 'PATCH', body: JSON.stringify(payload) }),
   today: () => request<StatsPayload>('/api/today'),
   history: (query?: HistoryQuery) => request<StatsPayload>(withQuery('/api/history', query)),
   weekly: () => request<StatsPayload>('/api/stats/weekly'),
-  monthly: () => request<StatsPayload>('/api/stats/monthly'),
   logIntake: (payload: Record<string, unknown>) => request<{ event: IntakeEvent }>('/api/intake', { method: 'POST', body: JSON.stringify(payload) }),
   undo: (id: number) => request<{ event: IntakeEvent }>(`/api/intake/${id}/undo`, { method: 'POST' }),
   quickActions: () => request<{ items: QuickAction[] }>('/api/quick-actions'),

@@ -1,13 +1,16 @@
 <script setup lang="ts">
 import { computed, type Component } from 'vue';
-import { Bell, ChevronLeft, ChevronRight, CupSoda, Radio, UserRound } from 'lucide-vue-next';
+import { Bell, ChevronLeft, ChevronRight, CupSoda, Radio, UserRound, UsersRound } from 'lucide-vue-next';
 import { goTo, route } from '../nav';
+import { account } from '../store';
 import { notificationSettingsError, notificationSettingsLoading } from '../notifications';
 import SegmentedControl from '../components/SegmentedControl.vue';
 import AppriseTargetsPanel from '../settings/AppriseTargetsPanel.vue';
 import ContainersPanel from '../settings/ContainersPanel.vue';
 import DrinkTypesPanel from '../settings/DrinkTypesPanel.vue';
 import NfcPanel from '../settings/NfcPanel.vue';
+import PasswordPanel from '../settings/PasswordPanel.vue';
+import PeoplePanel from '../settings/PeoplePanel.vue';
 import ProfilePanel from '../settings/ProfilePanel.vue';
 import PushDevicesPanel from '../settings/PushDevicesPanel.vue';
 import QuickActionsPanel from '../settings/QuickActionsPanel.vue';
@@ -17,7 +20,7 @@ type Page = { value: string; label: string; panel: Component };
 type Group = { id: string; label: string; hint: string; icon: Component; pages: Page[] };
 
 const GROUPS: Group[] = [
-  { id: 'profile', label: 'Profile', hint: 'Name, daily target, theme', icon: UserRound, pages: [{ value: 'profile', label: 'Profile', panel: ProfilePanel }] },
+  { id: 'profile', label: 'Profile', hint: 'Name, daily target, password', icon: UserRound, pages: [{ value: 'profile', label: 'Profile', panel: ProfilePanel }] },
   {
     id: 'drinks',
     label: 'Drinks',
@@ -43,10 +46,13 @@ const GROUPS: Group[] = [
   },
 ];
 
+const PEOPLE: Group = { id: 'people', label: 'People', hint: 'Who can sign in', icon: UsersRound, pages: [{ value: 'people', label: 'People', panel: PeoplePanel }] };
+const groups = computed(() => (account.value.is_admin ? [...GROUPS, PEOPLE] : GROUPS));
+
 // Phones show the menu first; wide screens have room for the menu and a page, so they start on Profile.
-const menuOnly = computed(() => !GROUPS.some((item) => item.pages.some((page) => page.value === route.value.page)));
+const menuOnly = computed(() => !groups.value.some((item) => item.pages.some((page) => page.value === route.value.page)));
 const page = computed(() => (menuOnly.value ? 'profile' : route.value.page));
-const group = computed(() => GROUPS.find((item) => item.pages.some((entry) => entry.value === page.value)) ?? GROUPS[0]);
+const group = computed(() => groups.value.find((item) => item.pages.some((entry) => entry.value === page.value)) ?? GROUPS[0]);
 const panel = computed(() => group.value.pages.find((entry) => entry.value === page.value)?.panel);
 </script>
 
@@ -54,7 +60,7 @@ const panel = computed(() => group.value.pages.find((entry) => entry.value === p
   <div class="lg:grid lg:grid-cols-[18rem_minmax(0,1fr)] lg:items-start lg:gap-6">
     <nav class="space-y-2 lg:sticky lg:top-8" :class="{ 'hidden lg:block': !menuOnly }" aria-label="Settings">
       <button
-        v-for="item in GROUPS"
+        v-for="item in groups"
         :key="item.id"
         class="tap flex w-full items-center gap-3 rounded-2xl border bg-white px-4 py-3 text-left dark:bg-slate-900"
         :class="item.id === group.id ? 'border-slate-200 dark:border-slate-800 lg:border-water lg:dark:border-water' : 'border-slate-200 dark:border-slate-800'"
@@ -84,6 +90,7 @@ const panel = computed(() => group.value.pages.find((entry) => entry.value === p
         Loading notification settings…
       </div>
       <component :is="panel" />
+      <PasswordPanel v-if="group.id === 'profile'" />
     </div>
   </div>
 </template>

@@ -73,6 +73,7 @@ function defaultApiResponse(method: string, path: string): MockEnvelope {
         preferred_unit: 'ml',
         theme: 'system',
       },
+      account: { login_name: 'admin', is_admin: true },
     });
   }
 
@@ -185,6 +186,10 @@ function defaultApiResponse(method: string, path: string): MockEnvelope {
       ],
       events: [],
     });
+  }
+
+  if (path === '/api/users') {
+    return apiOk({ items: [{ id: 1, login_name: 'admin', display_name: 'Ismenos User', is_admin: true, is_enabled: true }] });
   }
 
   if (path === '/api/quick-actions') {
@@ -403,6 +408,7 @@ const SETTINGS_PAGES: Record<string, [group: string, tab?: string]> = {
   'Daily summary': ['Notifications', 'Summary'],
   'Push devices': ['Notifications', 'Devices'],
   'Apprise targets': ['Notifications', 'Apprise'],
+  People: ['People'],
 };
 
 async function openSettingsSection(page: Page, name: string): Promise<Locator> {
@@ -553,7 +559,7 @@ test('dark mode keeps text readable on every screen', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.goto('/');
 
-  for (const name of ['today', 'history', 'stats', 'settings', 'settings/drinks/actions', 'settings/drinks/containers', 'settings/drinks/types', 'settings/nfc', 'settings/notifications/summary', 'settings/notifications/devices', 'settings/notifications/apprise']) {
+  for (const name of ['today', 'history', 'stats', 'settings', 'settings/drinks/actions', 'settings/drinks/containers', 'settings/drinks/types', 'settings/nfc', 'settings/notifications/summary', 'settings/notifications/devices', 'settings/notifications/apprise', 'settings/people']) {
     await page.goto(`/#/${name}`);
     await expect(page.locator('main .animate-pulse')).toHaveCount(0);
     // Let the selected tab's highlight finish gliding.
@@ -604,10 +610,99 @@ test('mobile stats keeps bottom nav visible', async ({ page }) => {
   expect(box).not.toBeNull();
   expect((box?.y ?? 1000) + (box?.height ?? 0)).toBeLessThanOrEqual(844);
   await expect(page.getByRole('heading', { name: 'Last 7 days' })).toBeVisible();
-  await expect(page.getByText(/1,600 ml of 2,000 ml|1600 ml of 2000 ml/)).toBeVisible();
-  await expect(page.getByText('105%')).toBeVisible();
-  await expect(page.getByText('Average')).toBeVisible();
-  await expect(page.getByText('Completion')).toBeVisible();
+  await expect(page.getByRole('img', { name: /Water per day over 7 days. Daily target reached on 2/ })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole('row', { name: /1,600 ml.*80%/ })).toBeVisible();
+  await expect(page.getByText('2 of 7')).toBeVisible();
+});
+
+test('stats chart draws, explains a day on hover, and follows the chosen range', async ({ page }) => {
+  const requested: string[] = [];
+  page.on('request', (request) => requested.push(request.url()));
+  await page.goto('/#/stats');
+  const chart = page.getByRole('img', { name: /Water per day over 7 days/ });
+  // The chart library loads on demand, which is slow the first time the dev server prepares it.
+  await expect(chart.locator('canvas')).toBeVisible({ timeout: 15_000 });
+  const box = (await chart.boundingBox())!;
+  await page.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.5);
+  await expect(chart.getByText(/ml of 2,000 ml/)).toBeVisible();
+
+  await page.getByRole('group', { name: 'Stats range' }).getByRole('button', { name: '30 days' }).click();
+  await expect(page.getByRole('heading', { name: 'Last 30 days' })).toBeVisible();
+  const query = new URL(requested.filter((url) => url.includes('/api/history?')).at(-1)!).searchParams;
+  expect((Date.parse(query.get('end')!) - Date.parse(query.get('start')!)) / 86_400_000).toBe(29);
+});
+
+test('admin adds, resets and turns off a person; others have no People page', async ({ page }) => {
+  let people = [{ id: 1, login_name: 'admin', display_name: 'Alex', is_admin: true, is_enabled: true }];
+  const patches: unknown[] = [];
+  let isAdmin = true;
+  await mockApi(page, (method, path) => {
+    if (path === '/api/users' && method === 'GET') return apiOk({ items: people });
+    if (path !== '/api/me' || method !== 'GET') return null;
+    const me = defaultApiResponse(method, path).body as { data: object };
+    return apiOk({ ...me.data, account: { login_name: 'x', is_admin: isAdmin } });
+  });
+  await page.route('**/api/users', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    const payload = route.request().postDataJSON();
+    if (payload.login_name === 'admin') return fulfillJson(route, apiError(422, 'validation_error', 'login_name is already taken.'));
+    people = [...people, { id: 2, login_name: payload.login_name, display_name: payload.display_name, is_admin: false, is_enabled: true }];
+    return fulfillJson(route, apiOk({ item: people[1] }, 201));
+  });
+  await page.route('**/api/users/2', async (route) => {
+    const payload = route.request().postDataJSON();
+    patches.push(payload);
+    people = people.map((person) => (person.id === 2 ? { ...person, ...('is_enabled' in payload ? payload : {}) } : person));
+    return fulfillJson(route, apiOk({ item: people[1] }));
+  });
+
+  await page.goto('/#/settings');
+  const section = await openSettingsSection(page, 'People');
+  await expect(section.getByRole('switch')).toHaveCount(0);
+  await section.getByLabel('Name', { exact: true }).fill('Sam');
+  await section.getByLabel('Login name').fill('admin');
+  await section.getByLabel(/First password/).fill('first-password-1');
+  await section.getByRole('button', { name: 'Add person' }).click();
+  await expect(section.getByText('That login name is already taken.')).toBeVisible();
+  await section.getByLabel('Login name').fill('sam');
+  await section.getByRole('button', { name: 'Add person' }).click();
+  await expect(page.getByText('Sam can now sign in.')).toBeVisible();
+
+  await section.getByRole('button', { name: 'Reset password for Sam' }).click();
+  await section.getByLabel('New password for Sam').fill('second-password-2');
+  await section.getByRole('button', { name: 'Set password', exact: true }).click();
+  await expect(page.getByText(/New password set/)).toBeVisible();
+  await section.getByRole('switch', { name: 'Sam enabled' }).click();
+  await expect(section.getByRole('switch', { name: 'Sam enabled' })).toHaveAttribute('aria-checked', 'false');
+  expect(patches).toEqual([{ password: 'second-password-2' }, { is_enabled: false }]);
+
+  isAdmin = false;
+  await page.reload();
+  await expect(page.getByRole('region', { name: 'Profile' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /People/ })).toHaveCount(0);
+});
+
+test('own password change checks the repeat and reports a wrong current password', async ({ page }) => {
+  const sent: unknown[] = [];
+  await page.route('**/api/me/password', async (route) => {
+    sent.push(route.request().postDataJSON());
+    await fulfillJson(route, sent.length === 1 ? apiError(422, 'validation_error', 'current_password is incorrect.') : apiOk({ changed: true }));
+  });
+  await page.goto('/#/settings/profile');
+  const section = page.getByRole('region', { name: 'Password' });
+  await section.getByLabel('Current password').fill('old-password-1');
+  await section.getByLabel('New password', { exact: true }).fill('new-password-22');
+  await section.getByLabel('Repeat new password').fill('new-password-23');
+  await section.getByRole('button', { name: 'Change password' }).click();
+  await expect(section.getByText('The new passwords do not match.')).toBeVisible();
+  expect(sent).toEqual([]);
+
+  await section.getByLabel('Repeat new password').fill('new-password-22');
+  await section.getByRole('button', { name: 'Change password' }).click();
+  await expect(section.getByText('The current password is wrong.')).toBeVisible();
+  await section.getByRole('button', { name: 'Change password' }).click();
+  await expect(page.getByText(/Password changed/)).toBeVisible();
+  expect(sent[1]).toEqual({ current_password: 'old-password-1', new_password: 'new-password-22' });
 });
 
 test('settings opens every page from its menu', async ({ page }) => {
@@ -650,7 +745,7 @@ test('phone settings start with the menu and the back button returns to it', asy
 test('only the page itself scrolls, never sideways', async ({ page }) => {
   for (const width of [1440, 1024, 390, 320]) {
     await page.setViewportSize({ width, height: 844 });
-    for (const hash of ['today', 'history', 'stats', 'settings', 'settings/drinks/actions', 'settings/drinks/types', 'settings/nfc', 'settings/notifications/summary']) {
+    for (const hash of ['today', 'history', 'stats', 'settings', 'settings/drinks/actions', 'settings/drinks/types', 'settings/nfc', 'settings/notifications/summary', 'settings/people']) {
       await page.goto(`/#/${hash}`);
       await expect(page.locator('main .animate-pulse')).toHaveCount(0);
       const problems = await page.evaluate(() => [
@@ -1561,7 +1656,7 @@ test('remove all devices deletes all backend subscriptions and unsubscribes curr
 
   await page.getByRole('button', { name: 'Remove all devices' }).click(HOLD);
 
-  expect(deleteAllCalls).toBe(1);
+  await expect.poll(() => deleteAllCalls).toBe(1);
   await expect(page.getByText('All push subscriptions removed.').first()).toBeVisible();
   await expect(page.getByText('No devices')).toBeVisible();
   await expect(page.getByText('Not subscribed', { exact: true })).toBeVisible();
