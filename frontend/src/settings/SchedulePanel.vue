@@ -16,6 +16,7 @@ import SwipeRow from '../components/SwipeRow.vue';
 import TimeField from '../components/TimeField.vue';
 import TimezoneField from '../components/TimezoneField.vue';
 import ToggleSwitch from '../components/ToggleSwitch.vue';
+import { pushDeviceIsSubscribed, waitForPush } from '../push';
 import SettingsCard from './SettingsCard.vue';
 import QuietHoursField from './QuietHoursField.vue';
 
@@ -162,11 +163,25 @@ async function toggle(rule: NotificationRule) {
   }, { successMessage: `${kindLabel(rule)} turned ${rule.enabled ? 'off' : 'on'}.` });
 }
 
+const ARRIVAL_MS = 20000;
+
 async function sendTest(rule: NotificationRule) {
+  const watch = !rule.target_id && pushDeviceIsSubscribed.value;
+  // Listen before sending: the message can arrive before the server has answered.
+  const arrival = watch ? waitForPush('test', ARRIVAL_MS) : null;
+  let accepted = false;
+
   await runMutation(`test-rule-${rule.id}`, async () => {
-    const { problem } = await api.testNotificationRule(rule.id);
-    showToast(problem === 'delivery_failed' ? 'error' : problem ? 'warning' : 'success', problem ? PROBLEMS[problem] : `Test sent to ${destinationLabel(rule)}.`);
+    const { problem, failed } = await api.testNotificationRule(rule.id);
+    accepted = !problem;
+    if (problem) showToast(problem === 'delivery_failed' ? 'error' : 'warning', PROBLEMS[problem]);
+    else if (failed) showToast('warning', `${failed === 1 ? 'One device' : `${failed} devices`} could not be reached. The reason is in the server log.`);
+    else if (!watch) showToast('success', `Test sent to ${destinationLabel(rule)}.`);
   });
+
+  if (!arrival || !accepted) return;
+  if (await arrival) showToast('success', 'The test arrived on this device. If you saw nothing, your system is hiding notifications from this browser.', 8000);
+  else showToast('warning', 'The test was sent but has not arrived here yet. It can be late if this browser was asleep.', 8000);
 }
 
 async function remove(rule: NotificationRule) {

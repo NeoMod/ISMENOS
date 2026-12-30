@@ -101,7 +101,7 @@ Apprise and browser push are separate transports.
 - A new NFC tag's address floats above the page with a Copy button and closes by itself; **New address** on a tag replaces a lost one
 - Quiet hours hold back every reminder; daily summaries still arrive at their own time
 - Reminders and daily summaries can deliver through Browser Push or an Apprise target
-- Each one has a Send test button and shows why it cannot be delivered
+- Each one has a Send test button and shows why it cannot be delivered; for browser push the app also confirms when the test arrives on the device you are using
 - Browser Push rules require at least one subscribed device on the account
 - Apprise rules require `NOTIFICATIONS_ENABLED=true` and valid target URL
 - Settings can remove current device subscription or remove all device subscriptions for current user

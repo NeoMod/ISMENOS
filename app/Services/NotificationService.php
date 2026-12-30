@@ -60,11 +60,12 @@ class NotificationService
     public function sendTest(int $userId, array $rule): array
     {
         $problem = $this->deliveryProblem($userId, $rule);
+        $devices = empty($rule['target_id']) ? count($this->pushNotifications->listForUser($userId)) : 1;
         $sent = $problem === null
             ? $this->deliver($userId, $rule, 'ISMENOS test', 'This is where your ' . ($rule['rule_type'] === self::REMINDER ? 'reminders' : 'daily summary') . ' will appear.', 'test', 300)
             : 0;
 
-        return ['sent' => $sent, 'problem' => $problem ?? ($sent > 0 ? null : 'delivery_failed')];
+        return ['sent' => $sent, 'failed' => $problem === null ? max(0, $devices - $sent) : 0, 'problem' => $problem ?? ($sent > 0 ? null : 'delivery_failed')];
     }
 
     /**
@@ -365,6 +366,8 @@ class NotificationService
 
         return $this->pushNotifications->sendToUser($userId, $title, $body, [
             'topic'      => $tag,
+            // Push services may hold back anything less for a sleeping phone, which is too late for a reminder.
+            'urgency'    => $tag === 'daily-summary' ? null : 'high',
             'tag'        => $tag,
             'click_path' => '/app/',
             'timestamp'  => $this->currentTime()->getTimestamp(),

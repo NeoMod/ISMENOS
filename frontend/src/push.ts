@@ -14,7 +14,31 @@ export const pushPermission = ref<PushPermissionState>('unsupported');
 export const pushConfigured = computed(() => Boolean(pushConfig.value?.enabled && pushConfig.value.public_key));
 export const pushCurrentEndpoint = computed(() => pushDeviceSubscription.value?.endpoint ?? null);
 
-export const pushDeviceIsSubscribed = computed(() => pushDeviceSubscription.value !== null);
+/** A subscription only works with the server key it was made for, so one from before a key change does not count. */
+function matchesServerKey(subscription: PushSubscription): boolean {
+  const key = subscription.options?.applicationServerKey;
+  if (!key || !pushConfig.value?.public_key) return true;
+  const [used, wanted] = [new Uint8Array(key), new Uint8Array(vapidKeyToArrayBuffer(pushConfig.value.public_key))];
+  return used.length === wanted.length && used.every((byte, index) => byte === wanted[index]);
+}
+
+export const pushDeviceIsSubscribed = computed(() => pushDeviceSubscription.value !== null && matchesServerKey(pushDeviceSubscription.value));
+
+/** Resolves to true once the service worker has shown a message with this tag, or to false after the wait. */
+export function waitForPush(tag: string, ms: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const finish = (shown: boolean) => {
+      window.clearTimeout(timer);
+      navigator.serviceWorker.removeEventListener('message', onMessage);
+      resolve(shown);
+    };
+    const onMessage = (event: MessageEvent) => {
+      if (event.data?.type === 'push-shown' && event.data.tag === tag) finish(true);
+    };
+    const timer = window.setTimeout(() => finish(false), ms);
+    navigator.serviceWorker.addEventListener('message', onMessage);
+  });
+}
 export const pushAccountSubscriptionCount = computed(() => pushSubscriptions.value.length);
 
 export const pushPermissionLabel = computed(() => {
@@ -176,6 +200,10 @@ export async function subscribeToPush() {
 
     const registration = await registerPushServiceWorker();
     let browserSubscription = await registration.pushManager.getSubscription();
+    if (browserSubscription && !matchesServerKey(browserSubscription)) {
+      await browserSubscription.unsubscribe();
+      browserSubscription = null;
+    }
 
     if (browserSubscription === null) {
       browserSubscription = await registration.pushManager.subscribe({

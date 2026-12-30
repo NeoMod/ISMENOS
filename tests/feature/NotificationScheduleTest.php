@@ -205,7 +205,7 @@ final class NotificationScheduleTest extends CIUnitTestCase
         $this->api('PATCH', $id, ['interval_minutes' => 5], 422);
         $this->api('PATCH', $id, ['end_time' => 'late'], 422);
         $this->assertSame(90, $this->api('PATCH', $id, ['enabled' => false])['item']['interval_minutes']);
-        $this->assertSame(['sent' => 0, 'problem' => 'push_not_configured'], $this->api('POST', $id . '/test', []));
+        $this->assertSame(['sent' => 0, 'failed' => 0, 'problem' => 'push_not_configured'], $this->api('POST', $id . '/test', []));
 
         $this->assertNull($this->api('PATCH', $id, ['target_id' => $this->targetId])['item']['problem']);
         putenv('NOTIFICATIONS_ENABLED=false');
@@ -231,6 +231,40 @@ final class NotificationScheduleTest extends CIUnitTestCase
         return (int) (new IntakeEventModel())->insert([
             'user_id' => 1, 'event_time' => ($day ?? $this->day) . ' ' . $time . ':00', 'volume_ml' => $ml, 'effective_volume_ml' => $ml, 'hydration_factor' => 1, 'source' => 'manual',
         ], true);
+    }
+
+    public function testRemindersAndTestsArePushedAsUrgentButSummariesAreNot(): void
+    {
+        $push = new class () extends \App\Services\PushNotificationService {
+            /** @var array<string, string|null> */
+            public array $urgency = [];
+
+            public function deliveryProblem(int $userId): ?string
+            {
+                return null;
+            }
+
+            public function listForUser(int $userId): array
+            {
+                return [[], []];
+            }
+
+            public function sendToUser(int $userId, string $title, string $body, array $options = []): int
+            {
+                $this->urgency[$options['tag']] = $options['urgency'];
+
+                return 1;
+            }
+        };
+        $this->rule(['rule_type' => 'behind_goal', 'send_time' => '08:00:00', 'end_time' => '20:00:00', 'interval_minutes' => 120, 'target_id' => null]);
+        $this->rule(['rule_type' => 'daily_summary', 'send_time' => '14:00:00', 'target_id' => null]);
+        $service = new ClockedNotificationService(pushNotifications: $push);
+        $service->now = new DateTimeImmutable($this->day . ' 14:00', new DateTimeZone('UTC'));
+
+        $service->sendDue(1);
+        $rule = (new \App\Models\NotificationRuleModel())->where('rule_type', 'daily_summary')->orderBy('id', 'DESC')->first();
+        $this->assertSame(['sent' => 1, 'failed' => 1, 'problem' => null], $service->sendTest(1, $rule));
+        $this->assertSame(['water-reminder' => 'high', 'daily-summary' => null, 'test' => 'high'], $push->urgency);
     }
 
     private function at(string $time, ?string $day = null): ClockedNotificationService

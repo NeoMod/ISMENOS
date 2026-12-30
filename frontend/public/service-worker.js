@@ -63,9 +63,15 @@ self.addEventListener('push', (event) => {
       icon: data.icon || '/favicon.ico',
       badge: data.badge || '/favicon.ico',
       tag: data.tag || 'ismenos',
+      // Same tag replaces the old message; without this the replacement makes no sound and does not pop up.
+      renotify: true,
       data: {
         url: data.url || '/app/',
       },
+    }).then(async () => {
+      // Lets an open app confirm that a test really arrived.
+      const pages = await clients.matchAll({ type: 'window', includeUncontrolled: true });
+      pages.forEach((page) => page.postMessage({ type: 'push-shown', tag: data.tag }));
     }),
   );
 });

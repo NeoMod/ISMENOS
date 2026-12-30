@@ -65,7 +65,8 @@ Use real deploy where possible. Prefer real phones, real browsers, and pinned pr
 - [ ] A rule with no subscribed device says so and links to device setup.
 - [ ] A reminder arrives when behind pace, and not shortly after logging a drink or outside its hours.
 - [ ] A reminder from 22:00 to 06:00 still arrives after midnight, and none arrives during quiet hours.
-- [ ] **Send test** delivers a browser notification on a phone and on a computer.
+- [ ] **Send test** delivers a browser notification on a phone and on a computer, and the app then says it arrived.
+- [ ] A second **Send test** alerts again while the first is still in the notification list.
 - [ ] On a phone, holding and dragging a quick log tile moves it without logging, and the order survives a reload.
 - [ ] On a phone, the tab bar shrinks and hides while scrolling down and returns when scrolling up.
 - [ ] On a phone, a long swipe left deletes a row in Settings; a short one does not, and Custom stays.
