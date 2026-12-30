@@ -22,7 +22,11 @@ function matchesServerKey(subscription: PushSubscription): boolean {
   return used.length === wanted.length && used.every((byte, index) => byte === wanted[index]);
 }
 
-export const pushDeviceIsSubscribed = computed(() => pushDeviceSubscription.value !== null && matchesServerKey(pushDeviceSubscription.value));
+/** The browser alone cannot tell: the server may have dropped this device, and then nothing is sent to it. */
+export const pushDeviceIsSubscribed = computed(() => {
+  const subscription = pushDeviceSubscription.value;
+  return subscription !== null && matchesServerKey(subscription) && pushSubscriptions.value.some((item) => item.endpoint === subscription.endpoint);
+});
 
 /** Resolves to true once the service worker has shown a message with this tag, or to false after the wait. */
 export function waitForPush(tag: string, ms: number): Promise<boolean> {

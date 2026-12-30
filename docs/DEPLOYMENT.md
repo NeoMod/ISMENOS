@@ -179,6 +179,13 @@ Apprise and browser push are separate:
 - in Settings each person manages their own devices, Apprise targets, reminders, and daily summaries
 - rules can deliver through Browser Push (`target_id=null`) or Apprise (`target_id=<enabled target>`)
 - Browser Push rule delivery works only when at least one browser/device subscription exists
+- a Browser Push message, including **Send test**, goes to every subscribed device of that person
+
+If a computer gets nothing while a phone does, press **Send test** on the computer and read the message:
+
+- "not subscribed": subscribe that browser under Settings > Notifications > Devices
+- "has not arrived": in Brave, turn on "Use Google services for push messaging" in `brave://settings/privacy` and restart Brave
+- "arrived on this device" but nothing was visible: allow the browser in the system's notification settings and turn off Do Not Disturb
 - Apprise rule delivery works only when `NOTIFICATIONS_ENABLED=true` and target URL is valid
 - Settings supports current-device unsubscribe and remove-all-device cleanup for current user
 

@@ -176,12 +176,13 @@ async function sendTest(rule: NotificationRule) {
     accepted = !problem;
     if (problem) showToast(problem === 'delivery_failed' ? 'error' : 'warning', PROBLEMS[problem]);
     else if (failed) showToast('warning', `${failed === 1 ? 'One device' : `${failed} devices`} could not be reached. The reason is in the server log.`);
-    else if (!watch) showToast('success', `Test sent to ${destinationLabel(rule)}.`);
+    else if (rule.target_id) showToast('success', `Test sent to ${destinationLabel(rule)}.`);
+    else if (!watch) showToast('warning', 'Test sent to your other devices only. This browser is not subscribed: turn it on under Devices.', 8000);
   });
 
   if (!arrival || !accepted) return;
   if (await arrival) showToast('success', 'The test arrived on this device. If you saw nothing, your system is hiding notifications from this browser.', 8000);
-  else showToast('warning', 'The test was sent but has not arrived here yet. It can be late if this browser was asleep.', 8000);
+  else showToast('warning', `The test was sent but has not arrived in this browser. ${'brave' in navigator ? 'In Brave, turn on "Use Google services for push messaging" in the privacy settings, then restart it.' : 'It can be late if the browser was asleep.'}`, 10000);
 }
 
 async function remove(rule: NotificationRule) {

@@ -1975,6 +1975,10 @@ test('send test says whether the message reached this device', async ({ page }) 
   await page.route('**/api/notification-rules**', (route) => fulfillJson(route, apiOk(route.request().url().endsWith('/test')
     ? { sent: 1, failed: 0, problem: null }
     : { items: [{ id: 5, type: 'daily_summary', target_id: null, send_time: '21:00:00', end_time: null, interval_minutes: null, timezone: null, enabled: true, last_sent_at: null, last_failed_at: null, problem: null }] })));
+  let known = true;
+  await page.route('**/api/push-subscriptions', (route) => fulfillJson(route, apiOk({
+    items: [{ id: 7, endpoint: known ? endpoint : 'https://push.example.test/phone', user_agent: null, created_at: null, updated_at: null }],
+  })));
   await page.goto('/#/settings/notifications/schedule');
   const send = page.getByRole('button', { name: 'Send test' });
 
@@ -1989,7 +1993,13 @@ test('send test says whether the message reached this device', async ({ page }) 
   await answered;
   await expect(send).toBeEnabled();
   await page.clock.fastForward(21_000);
-  await expect(page.getByText(/has not arrived here yet/)).toBeVisible();
+  await expect(page.getByText(/has not arrived in this browser/)).toBeVisible();
+
+  // The browser still holds a subscription, but the server only knows the phone.
+  known = false;
+  await page.reload();
+  await send.click();
+  await expect(page.getByText(/This browser is not subscribed/)).toBeVisible();
 });
 
 test('tag address notice opens from the info button', async ({ page }) => {
