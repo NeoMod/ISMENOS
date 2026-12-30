@@ -49,6 +49,7 @@ $routes->group('api', ['filter' => 'authSession'], static function ($routes) {
         $routes->delete('intake/(:num)', 'Api\IntakeController::delete/$1', $writeFilter);
 
         $routes->post('quick-actions', 'Api\QuickActionsController::create', $writeFilter);
+        $routes->patch('quick-actions/order', 'Api\QuickActionsController::reorder', $writeFilter);
         $routes->patch('quick-actions/(:num)', 'Api\QuickActionsController::update/$1', $writeFilter);
         $routes->delete('quick-actions/(:num)', 'Api\QuickActionsController::delete/$1', $writeFilter);
 

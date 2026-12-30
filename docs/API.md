@@ -154,6 +154,7 @@ Legacy `PATCH /api/intake/{id}` remains reserved for backward compatibility and 
 - `GET /api/quick-actions`
 - `POST /api/quick-actions`
 - `PATCH /api/quick-actions/{id}`
+- `PATCH /api/quick-actions/order` with `{"ids": [3, 1, 2]}`: every quick action once, in the new order
 - `DELETE /api/quick-actions/{id}`
 - `GET /api/containers`
 - `POST /api/containers`
