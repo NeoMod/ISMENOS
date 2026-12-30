@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue';
 import {
   BarChart3,
   ChevronRight,
@@ -40,7 +40,7 @@ const loading = ref(true);
 const historyLoading = ref(false);
 const savingAction = ref<string | null>(null);
 const error = ref('');
-const systemDark = ref(false);
+const systemDark = ref(window.matchMedia('(prefers-color-scheme: dark)').matches);
 const toasts = ref<ToastItem[]>([]);
 const toastTimers = new Map<number, number>();
 
@@ -1958,8 +1958,19 @@ function quickIcon(action: QuickAction) {
   return Droplet;
 }
 
+const systemDarkQuery = window.matchMedia('(prefers-color-scheme: dark)');
+
+function syncSystemDark() {
+  systemDark.value = systemDarkQuery.matches;
+}
+
+// Set on <html> because Tailwind's dark: utilities only match descendants of .dark.
+watchEffect(() => {
+  document.documentElement.classList.toggle('dark', isDark.value);
+});
+
 onMounted(() => {
-  systemDark.value = window.matchMedia('(prefers-color-scheme: dark)').matches;
+  systemDarkQuery.addEventListener('change', syncSystemDark);
   updatePushSupportState();
   loadAll();
   loadPushState();
@@ -1970,13 +1981,14 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  systemDarkQuery.removeEventListener('change', syncSystemDark);
   toastTimers.forEach((timerId) => window.clearTimeout(timerId));
   toastTimers.clear();
 });
 </script>
 
 <template>
-  <div :class="{ dark: isDark }" class="bg-slate-50 text-ink transition-colors dark:bg-slate-950 dark:text-slate-50">
+  <div class="text-ink transition-colors dark:text-slate-50">
     <ToastStack :toasts="toasts" @dismiss="dismissToast" />
 
     <div class="mx-auto flex h-[100dvh] w-full max-w-[720px] flex-col overflow-hidden">
@@ -2102,7 +2114,7 @@ onBeforeUnmount(() => {
               :disabled="isSaving"
               @click="logAction(action)"
             >
-              <component :is="quickIcon(action)" class="mb-4 h-7 w-7" :style="{ color: action.color }" />
+              <component :is="quickIcon(action)" class="tint mb-4 h-7 w-7" :style="{ '--tint': action.color }" />
               <span class="block text-lg font-extrabold">{{ action.label }}</span>
               <span class="mt-1 block text-sm font-medium text-slate-500 dark:text-slate-400">{{ quickActionSubtitle(action) }}</span>
             </button>
@@ -2709,7 +2721,7 @@ onBeforeUnmount(() => {
               <div v-for="action in quickActionsSorted" :key="action.id" class="rounded-xl bg-slate-50 px-3 py-3 dark:bg-slate-800">
                 <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                   <div class="flex min-w-0 gap-3 transition" :class="{ 'opacity-50 grayscale': !flagValue(action.is_enabled) }">
-                    <component :is="quickIcon(action)" class="mt-0.5 h-6 w-6 shrink-0" :style="{ color: action.color }" aria-hidden="true" />
+                    <component :is="quickIcon(action)" class="tint mt-0.5 h-6 w-6 shrink-0" :style="{ '--tint': action.color }" aria-hidden="true" />
                     <div class="min-w-0">
                       <p class="font-bold">{{ action.label }}</p>
                       <p class="truncate text-sm text-slate-500 dark:text-slate-400">{{ quickActionSubtitle(action) }}</p>
@@ -2921,7 +2933,7 @@ onBeforeUnmount(() => {
                 <div class="flex items-start justify-between gap-3">
                   <div class="min-w-0 flex-1">
                     <span class="flex items-center gap-2 font-bold">
-                      <component :is="drinkIcon(drink.name)" class="h-5 w-5 shrink-0" :style="{ color: drink.color }" aria-hidden="true" />
+                      <component :is="drinkIcon(drink.name)" class="tint h-5 w-5 shrink-0" :style="{ '--tint': drink.color }" aria-hidden="true" />
                       <span class="truncate">{{ drink.name }}</span>
                     </span>
                     <div class="mt-2 flex flex-wrap items-center gap-2">

@@ -539,6 +539,47 @@ test('history page visible', async ({ page }) => {
   await expect(page.getByRole('link', { name: 'CSV' })).toBeVisible();
 });
 
+test('dark mode keeps text readable on every screen', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto('/');
+
+  for (const name of ['Today', 'History', 'Stats', 'Settings']) {
+    await page.locator('nav').getByRole('button', { name }).click();
+    // Text whose colour is close to its background, measured as WCAG contrast.
+    const unreadable = await page.evaluate(() => {
+      const context = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+      const rgba = (color: string) => {
+        context.clearRect(0, 0, 1, 1);
+        context.fillStyle = color;
+        context.fillRect(0, 0, 1, 1);
+        return [...context.getImageData(0, 0, 1, 1).data];
+      };
+      const luminance = ([r, g, b]: number[]) => [r, g, b]
+        .map((value) => value / 255)
+        .map((value) => (value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4))
+        .reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index], 0);
+
+      return [...document.querySelectorAll<HTMLElement>('h1, h2, h3, p, span, label, button, a, input, select')]
+        .filter((element) => element.offsetParent !== null && !element.closest('.water-card, :disabled'))
+        .filter((element) => element.matches('input, select') || [...element.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim()))
+        .flatMap((element) => {
+          let background = [2, 6, 23, 255];
+          for (let parent: HTMLElement | null = element; parent; parent = parent.parentElement) {
+            const color = rgba(getComputedStyle(parent).backgroundColor);
+            if (color[3] > 200) {
+              background = color;
+              break;
+            }
+          }
+          const [light, dark] = [luminance(rgba(getComputedStyle(element).color)), luminance(background)].sort((a, b) => b - a);
+          const contrast = (light + 0.05) / (dark + 0.05);
+          return contrast < 3 ? [`${element.tagName} "${element.textContent?.trim().slice(0, 30)}" ${contrast.toFixed(1)}`] : [];
+        });
+    });
+    expect(unreadable, name).toEqual([]);
+  }
+});
+
 test('mobile stats keeps bottom nav visible', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
