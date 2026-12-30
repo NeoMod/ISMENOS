@@ -21,7 +21,9 @@ import {
   UserRound,
 } from 'lucide-vue-next';
 import { api, ApiError, toApiError, type Container, type DrinkType, type IntakeEvent, type NfcTag, type NotificationRule, type NotificationTarget, type Profile, type PushConfig, type PushSubscriptionItem, type QuickAction, type StatsPayload } from './api';
+import { containerIcon, drinkIcon } from './icons';
 import ToastStack from './components/ToastStack.vue';
+import ToggleSwitch from './components/ToggleSwitch.vue';
 
 type Tab = 'today' | 'history' | 'stats' | 'settings';
 type PushPermissionState = NotificationPermission | 'unsupported';
@@ -1463,6 +1465,16 @@ async function toggleNfcTag(tag: NfcTag) {
   });
 }
 
+async function toggleQuickAction(action: QuickAction) {
+  const enable = !flagValue(action.is_enabled);
+  await runMutation('toggle-quick-action', async () => {
+    await api.updateQuickAction(action.id, { is_enabled: enable ? 1 : 0 });
+    quickActions.value = (await api.quickActions()).items;
+  }, {
+    successMessage: enable ? 'Quick action turned on.' : 'Quick action turned off.',
+  });
+}
+
 async function deleteNfcTag(tag: NfcTag) {
   if (!window.confirm(`Delete NFC tag "${tag.label}"? Its URL stops working for good. Logged drinks are kept.`)) {
     return;
@@ -2695,16 +2707,20 @@ onBeforeUnmount(() => {
                 No quick actions yet.
               </div>
               <div v-for="action in quickActionsSorted" :key="action.id" class="rounded-xl bg-slate-50 px-3 py-3 dark:bg-slate-800">
-                <div class="flex items-start justify-between gap-3">
-                  <div class="min-w-0">
-                    <p class="font-bold">{{ action.label }}</p>
-                    <p class="truncate text-sm text-slate-500 dark:text-slate-400">{{ quickActionSubtitle(action) }}</p>
-                    <div class="mt-1 flex flex-wrap items-center gap-2">
-                      <p class="text-xs font-semibold" :class="flagValue(action.is_enabled) ? 'text-water' : 'text-slate-500 dark:text-slate-400'">{{ flagValue(action.is_enabled) ? 'Enabled' : 'Disabled' }}</p>
-                      <span v-if="isBuiltInCustomQuickAction(action)" class="rounded-full bg-slate-200 px-2 py-0.5 text-[11px] font-bold text-slate-700 dark:bg-slate-700 dark:text-slate-200">Built-in</span>
+                <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div class="flex min-w-0 gap-3 transition" :class="{ 'opacity-50 grayscale': !flagValue(action.is_enabled) }">
+                    <component :is="quickIcon(action)" class="mt-0.5 h-6 w-6 shrink-0" :style="{ color: action.color }" aria-hidden="true" />
+                    <div class="min-w-0">
+                      <p class="font-bold">{{ action.label }}</p>
+                      <p class="truncate text-sm text-slate-500 dark:text-slate-400">{{ quickActionSubtitle(action) }}</p>
+                      <div class="mt-1 flex flex-wrap items-center gap-2">
+                        <p class="text-xs font-semibold" :class="flagValue(action.is_enabled) ? 'text-water' : 'text-slate-500 dark:text-slate-400'">{{ flagValue(action.is_enabled) ? 'Enabled' : 'Disabled' }}</p>
+                        <span v-if="isBuiltInCustomQuickAction(action)" class="rounded-full bg-slate-200 px-2 py-0.5 text-[11px] font-bold text-slate-700 dark:bg-slate-700 dark:text-slate-200">Built-in</span>
+                      </div>
                     </div>
                   </div>
-                  <div class="flex items-center gap-2">
+                  <div class="flex shrink-0 items-center justify-end gap-2">
+                    <ToggleSwitch :on="flagValue(action.is_enabled)" :label="`${action.label} enabled`" :disabled="isSaving" @toggle="toggleQuickAction(action)" />
                     <button class="tap inline-flex min-w-[84px] items-center justify-center rounded-lg border border-slate-300 px-3 py-2 text-sm font-bold dark:border-slate-700" type="button" :disabled="isSaving" @click="editQuickAction(action)">Edit</button>
                     <button v-if="!isBuiltInCustomQuickAction(action)" class="tap inline-flex min-w-[84px] items-center justify-center gap-2 rounded-lg border border-rose-300 px-3 py-2 text-sm font-bold text-rose-700 dark:border-rose-800 dark:text-rose-300" type="button" :disabled="isSaving" @click="deleteQuickAction(action)">
                       <Trash2 class="h-4 w-4" />
@@ -2799,13 +2815,13 @@ onBeforeUnmount(() => {
               </div>
               <div class="space-y-2">
                 <div v-for="tag in nfcTags" :key="tag.id" class="flex items-center justify-between gap-3 rounded-lg bg-slate-50 px-3 py-3 dark:bg-slate-800">
-                  <div class="min-w-0">
+                  <div class="min-w-0 transition" :class="{ 'opacity-50 grayscale': !flagValue(tag.is_enabled) }">
                     <p class="truncate font-bold">{{ tag.label }}</p>
                     <p class="truncate text-sm text-slate-500 dark:text-slate-400">{{ nfcTagMeta(tag) }}</p>
                     <p class="mt-1 text-xs font-semibold text-slate-500 dark:text-slate-400">{{ NFC_MODES[tag.mode]?.label ?? tag.mode }} · {{ NFC_ACTIONS[tag.action_type] ?? tag.action_type }} · <span :class="flagValue(tag.is_enabled) ? 'text-mint' : ''">{{ flagValue(tag.is_enabled) ? 'On' : 'Off' }}</span></p>
                   </div>
-                  <div class="flex shrink-0 flex-col gap-2 sm:flex-row">
-                    <button class="tap inline-flex min-w-[84px] items-center justify-center rounded-lg border border-slate-300 px-3 py-2 text-sm font-bold dark:border-slate-700" type="button" :disabled="isSaving" :aria-label="`${flagValue(tag.is_enabled) ? 'Turn off' : 'Turn on'} ${tag.label}`" @click="toggleNfcTag(tag)">{{ flagValue(tag.is_enabled) ? 'Turn off' : 'Turn on' }}</button>
+                  <div class="flex shrink-0 items-center gap-2">
+                    <ToggleSwitch :on="flagValue(tag.is_enabled)" :label="`${tag.label} enabled`" :disabled="isSaving" @toggle="toggleNfcTag(tag)" />
                     <button class="tap inline-flex min-w-[84px] items-center justify-center gap-2 rounded-lg border border-rose-300 px-3 py-2 text-sm font-bold text-rose-700 dark:border-rose-800 dark:text-rose-300" type="button" :disabled="isSaving" :aria-label="`Delete ${tag.label}`" @click="deleteNfcTag(tag)">
                       <Trash2 class="h-4 w-4" />
                       Delete
@@ -2848,10 +2864,13 @@ onBeforeUnmount(() => {
               </form>
               <div v-for="container in containers" :key="container.id" class="rounded-xl bg-slate-50 px-3 py-3 dark:bg-slate-800">
                 <div class="flex items-start justify-between gap-3">
-                  <div>
-                    <p class="font-bold">{{ container.name }}</p>
-                    <p class="text-sm font-medium text-slate-500 dark:text-slate-400">{{ container.capacity_ml ? `${container.capacity_ml} ml` : 'No capacity set' }}</p>
-                    <p class="mt-1 text-xs font-semibold" :class="flagValue(container.is_enabled) ? 'text-water' : 'text-slate-500 dark:text-slate-400'">{{ flagValue(container.is_enabled) ? 'Enabled' : 'Disabled' }}</p>
+                  <div class="flex min-w-0 gap-3">
+                    <component :is="containerIcon(container.name, container.capacity_ml)" class="mt-0.5 h-6 w-6 shrink-0 text-water" aria-hidden="true" />
+                    <div class="min-w-0">
+                      <p class="font-bold">{{ container.name }}</p>
+                      <p class="text-sm font-medium text-slate-500 dark:text-slate-400">{{ container.capacity_ml ? `${container.capacity_ml} ml` : 'No capacity set' }}</p>
+                      <p class="mt-1 text-xs font-semibold" :class="flagValue(container.is_enabled) ? 'text-water' : 'text-slate-500 dark:text-slate-400'">{{ flagValue(container.is_enabled) ? 'Enabled' : 'Disabled' }}</p>
+                    </div>
                   </div>
                   <div class="flex items-center gap-2">
                     <button class="tap rounded-lg border border-slate-300 px-3 py-2 text-sm font-bold dark:border-slate-700" type="button" :disabled="isSaving" @click="editContainer(container)">Edit</button>
@@ -2901,7 +2920,10 @@ onBeforeUnmount(() => {
               <div v-for="drink in drinkTypes" :key="drink.id" class="rounded-2xl border border-slate-200 bg-gradient-to-r from-white to-slate-50 px-3 py-3 shadow-sm transition dark:border-slate-700 dark:from-slate-900 dark:to-slate-800">
                 <div class="flex items-start justify-between gap-3">
                   <div class="min-w-0 flex-1">
-                    <span class="block truncate font-bold">{{ drink.name }}</span>
+                    <span class="flex items-center gap-2 font-bold">
+                      <component :is="drinkIcon(drink.name)" class="h-5 w-5 shrink-0" :style="{ color: drink.color }" aria-hidden="true" />
+                      <span class="truncate">{{ drink.name }}</span>
+                    </span>
                     <div class="mt-2 flex flex-wrap items-center gap-2">
                       <span class="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold" :class="hydrationBadgeClass(drink.hydration_factor)">
                         <Droplet class="h-3.5 w-3.5" />

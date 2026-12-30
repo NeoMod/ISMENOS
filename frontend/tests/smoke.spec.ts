@@ -820,6 +820,44 @@ test('quick action created in settings can be used on today screen', async ({ pa
   await expect(page.getByText('Espresso logged.')).toBeVisible();
 });
 
+test('quick action switch hides and restores the action on Today', async ({ page }) => {
+  const action = { id: 1, label: 'Sip', volume_ml: 100, drink_type_id: 1, container_id: null, icon: 'sip', color: '#1479f2', is_enabled: 1, sort_order: 10 };
+  const payloads: unknown[] = [];
+
+  await mockApi(page, (method, path) => {
+    if (path === '/api/quick-actions' && method === 'GET') {
+      return apiOk({ items: [action] });
+    }
+
+    return defaultApiResponse(method, path);
+  });
+  await page.route('**/api/quick-actions/1', async (route) => {
+    const payload = JSON.parse(route.request().postData() ?? '{}');
+    payloads.push(payload);
+    Object.assign(action, payload);
+    await fulfillJson(route, apiOk({ item: action }));
+  });
+
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: /^Sip/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Settings' }).click();
+  const card = await openSettingsSection(page, 'Quick Actions');
+  const actionSwitch = card.getByRole('switch', { name: 'Sip enabled' });
+  await actionSwitch.click();
+  await expect(actionSwitch).not.toBeChecked();
+  await expect(card.locator('.grayscale', { hasText: 'Sip' })).toBeVisible();
+  await page.getByRole('button', { name: 'Today' }).click();
+  await expect(page.getByRole('button', { name: /^Sip/ })).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await openSettingsSection(page, 'Quick Actions');
+  await actionSwitch.click();
+  await expect(actionSwitch).toBeChecked();
+  await page.getByRole('button', { name: 'Today' }).click();
+  await expect(page.getByRole('button', { name: /^Sip/ })).toBeVisible();
+  expect(payloads).toEqual([{ is_enabled: 0 }, { is_enabled: 1 }]);
+});
+
 test('quick action container mode enforces exclusive payload and preview', async ({ page }) => {
   let quickActions = [
     { id: 1, label: 'Sip', volume_ml: 100, drink_type_id: 1, container_id: null, icon: 'sip', color: '#1479f2', is_enabled: 1, sort_order: 10 },
@@ -1016,9 +1054,14 @@ test('nfc tag url clears on form change, and tags can be turned off and deleted'
   await nfc.getByLabel('NFC mode').selectOption('silent_log');
   await expect(nfc.getByText('https://water.test/s/abc')).toHaveCount(0);
 
-  await nfc.getByRole('button', { name: 'Turn off Desk glass' }).click();
+  const tagSwitch = nfc.getByRole('switch', { name: 'Desk glass enabled' });
+  await expect(tagSwitch).toBeChecked();
+  await tagSwitch.click();
+  await expect(tagSwitch).not.toBeChecked();
+  await expect(nfc.locator('.grayscale', { hasText: 'Desk glass' })).toBeVisible();
   await expect(nfc.getByText('Dashboard · Log · Off')).toBeVisible();
-  await nfc.getByRole('button', { name: 'Turn on Desk glass' }).click();
+  await tagSwitch.click();
+  await expect(tagSwitch).toBeChecked();
   await expect(nfc.getByText('Dashboard · Log · On')).toBeVisible();
 
   await page.evaluate(() => { window.confirm = () => false; });
