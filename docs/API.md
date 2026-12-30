@@ -52,6 +52,7 @@ Profile fields:
 - `daily_target_ml`
 - `preferred_unit`: `ml` or `oz`
 - `theme`: `light`, `dark`, or `system`
+- `quiet_start`, `quiet_end`: `HH:MM` in the profile timezone, sent together, or both `null` to turn quiet hours off; an end before the start runs past midnight. Reminders are held back during these hours, daily summaries are not.
 
 Profile objects (also embedded in stats and JSON export responses) contain only `id` and the fields above.
 
@@ -104,13 +105,13 @@ Rules:
 
 - `type` must be `daily_summary` or `behind_goal`
 - `send_time` must be `HH:MM` or `HH:MM:SS`; for `behind_goal` it is the start of the active window
-- `behind_goal` also takes `end_time` (after `send_time`, default `21:00`) and `interval_minutes` (30 to 720, default 120); both are `null` for `daily_summary`
+- `behind_goal` also takes `end_time` (must differ from `send_time`, default `21:00`; earlier than `send_time` means the next day) and `interval_minutes` (30 to 720, default 120); both are `null` for `daily_summary`
 - `timezone` must be valid IANA timezone or `null`
 - `target_id` may be `null` for Browser Push delivery, or enabled target id for Apprise delivery
 - `last_sent_at`, `last_failed_at` and `problem` are read-only
 - `problem` says why the rule cannot be delivered now: `no_devices`, `push_not_configured`, `apprise_disabled`, `target_disabled`, or `null`
 
-A `behind_goal` rule sends when intake is at least 5% of the target behind an even pace through the window, and for `interval_minutes` there was neither a drink nor a reminder.
+A `behind_goal` rule sends when intake is at least 5% of the target behind an even pace through the window, and for `interval_minutes` there was neither a drink nor a reminder. A window past midnight counts only drinks since its start; any other window counts the whole day.
 
 `POST /api/notification-rules/{id}/test` sends a test now without changing the schedule and returns `sent` and `problem` (also `delivery_failed`).
 

@@ -225,8 +225,9 @@ class NotificationRulesController extends BaseApiController
         }
 
         $endTime = $this->normalizeTime('end_time', $payload['end_time'] ?? $current['end_time'] ?? '21:00:00');
-        if ($endTime <= $current['send_time']) {
-            throw new InvalidArgumentException('end_time must be after send_time.');
+        // An end time before the start time means the window runs past midnight.
+        if ($endTime === $current['send_time']) {
+            throw new InvalidArgumentException('end_time must differ from send_time.');
         }
 
         $interval = filter_var($payload['interval_minutes'] ?? $current['interval_minutes'] ?? 120, FILTER_VALIDATE_INT);

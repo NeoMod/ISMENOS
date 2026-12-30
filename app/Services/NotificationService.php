@@ -183,21 +183,27 @@ class NotificationService
         $end = $this->localTime($localNow, $rule['end_time'] ?? null);
         $interval = max(1, (int) ($rule['interval_minutes'] ?? 0)) * 60;
 
+        $overnight = $end <= $start;
+        if ($overnight) {
+            $localNow <= $end ? $start = $start->modify('-1 day') : $end = $end->modify('+1 day');
+        }
+
         $quietSince = max($start->getTimestamp(), $this->parseUtc($rule['last_sent_at'] ?? null)?->getTimestamp() ?? 0);
-        if ($localNow > $end || $now->getTimestamp() - $quietSince < $interval) {
+        if ($localNow > $end || $now->getTimestamp() - $quietSince < $interval || $this->inQuietHours($user, $now)) {
             return null;
         }
 
-        $today = $this->statsService->today($userId);
-        foreach ($today['events'] ?? [] as $event) {
+        // A window past midnight spans two calendar days, so it counts drinks from its own start.
+        $summary = $overnight ? $this->summarySince($userId, $user, $start, $now) : $this->statsService->today($userId);
+        foreach ($summary['events'] ?? [] as $event) {
             if (empty($event['undone_at']) && empty($event['undo_of_event_id'])
                 && $now->getTimestamp() - $this->parseUtc($event['event_time'])->getTimestamp() < $interval) {
                 return null;
             }
         }
 
-        $target = (int) $today['totals']['target_ml'];
-        $drunk = (int) $today['totals']['effective_volume_ml'];
+        $target = (int) $summary['totals']['target_ml'];
+        $drunk = (int) $summary['totals']['effective_volume_ml'];
         $elapsed = ($now->getTimestamp() - $start->getTimestamp()) / max(1, $end->getTimestamp() - $start->getTimestamp());
         $behind = (int) ceil(($target * $elapsed - $drunk) / 10) * 10;
         if ($behind < $target * self::REMINDER_TOLERANCE) {
@@ -210,6 +216,46 @@ class NotificationService
             'tag'   => 'water-reminder',
             'ttl'   => $interval,
         ];
+    }
+
+    /**
+     * @param array<string, mixed> $user
+     *
+     * @return array{events: list<array<string, mixed>>, totals: array{target_ml: int, effective_volume_ml: int}}
+     */
+    private function summarySince(int $userId, array $user, DateTimeImmutable $start, DateTimeImmutable $now): array
+    {
+        $timezone = new DateTimeZone($this->resolveRuleTimezone([], $user));
+        $range = $this->statsService->rangeSummary($userId, $start->setTimezone($timezone)->format('Y-m-d'), $now->setTimezone($timezone)->format('Y-m-d'));
+        $events = array_values(array_filter($range['events'], fn (array $event): bool => empty($event['undone_at'])
+            && empty($event['undo_of_event_id'])
+            && $this->parseUtc($event['event_time']) >= $start));
+
+        return [
+            'events' => $events,
+            'totals' => [
+                'target_ml'           => (int) $range['days'][0]['target_ml'],
+                'effective_volume_ml' => (int) array_sum(array_column($events, 'effective_volume_ml')),
+            ],
+        ];
+    }
+
+    /**
+     * Quiet hours belong to the person, so they follow the profile timezone and cover every reminder.
+     *
+     * @param array<string, mixed> $user
+     */
+    private function inQuietHours(array $user, DateTimeImmutable $now): bool
+    {
+        $start = $user['quiet_start'] ?? null;
+        $end = $user['quiet_end'] ?? null;
+        if (empty($start) || empty($end)) {
+            return false;
+        }
+
+        $time = $now->setTimezone(new DateTimeZone($this->resolveRuleTimezone([], $user)))->format('H:i:s');
+
+        return $start < $end ? $time >= $start && $time < $end : $time >= $start || $time < $end;
     }
 
     /**

@@ -13,7 +13,7 @@ final class ProfileExposureTest extends CIUnitTestCase
     use FeatureTestTrait;
     use DatabaseTestTrait;
 
-    private const PUBLIC_FIELDS = ['id', 'display_name', 'timezone', 'daily_target_ml', 'preferred_unit', 'theme'];
+    private const PUBLIC_FIELDS = ['id', 'display_name', 'timezone', 'daily_target_ml', 'preferred_unit', 'quiet_end', 'quiet_start', 'theme'];
 
     protected $namespace = 'App';
     protected $basePath = APPPATH . 'Database';

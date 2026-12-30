@@ -20,6 +20,8 @@ class UserModel extends Model
         'daily_target_ml',
         'preferred_unit',
         'theme',
+        'quiet_start',
+        'quiet_end',
     ];
 
     /**
@@ -38,6 +40,8 @@ class UserModel extends Model
             'daily_target_ml',
             'preferred_unit',
             'theme',
+            'quiet_start',
+            'quiet_end',
         ]));
     }
 }

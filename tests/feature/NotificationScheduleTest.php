@@ -78,6 +78,64 @@ final class NotificationScheduleTest extends CIUnitTestCase
         $this->assertSame(1, $this->at('17:00')->sendDue(1), 'an undone drink does not count');
     }
 
+    public function testNightShiftWindowRunsPastMidnightAndCountsFromItsStart(): void
+    {
+        $this->rule(['rule_type' => 'behind_goal', 'send_time' => '22:00:00', 'end_time' => '06:00:00', 'interval_minutes' => 120]);
+        $yesterday = gmdate('Y-m-d', strtotime($this->day . ' -1 day'));
+        // Drunk before the shift, so it does not count towards it.
+        $this->drink('20:00', 2000, $yesterday);
+
+        $sentAt = [];
+        $messages = [];
+        foreach ([$yesterday, $this->day] as $day) {
+            for ($minute = 0; $minute < 1440; $minute += 10) {
+                $time = sprintf('%02d:%02d', intdiv($minute, 60), $minute % 60);
+                if ($day === $yesterday && $minute < 720 || $day === $this->day && $minute > 1200) {
+                    continue;
+                }
+                $service = $this->at($time, $day);
+                if ($service->sendDue(1) > 0) {
+                    $sentAt[] = $time;
+                    $messages[] = $service->sent[0];
+                }
+                if ($day === $this->day && $time === '02:10') {
+                    $this->drink('02:10', 500);
+                }
+            }
+        }
+
+        // The next one would be due at 06:10, after the window closed.
+        $this->assertSame(['00:00', '02:00', '04:10'], $sentAt);
+        $this->assertSame('500 ml of 2,000 ml so far. About 1,050 ml more gets you back on pace.', $messages[2]);
+    }
+
+    public function testQuietHoursHoldRemindersButNotTheSummary(): void
+    {
+        (new UserModel())->update(1, ['quiet_start' => '22:00:00', 'quiet_end' => '07:00:00']);
+        $this->rule(['rule_type' => 'behind_goal', 'send_time' => '00:00:00', 'end_time' => '23:59:00', 'interval_minutes' => 60]);
+
+        $this->assertSame(0, $this->at('06:59')->sendDue(1));
+        $this->assertSame(1, $this->at('07:00')->sendDue(1));
+        $this->assertSame(1, $this->at('21:59')->sendDue(1));
+        $this->assertSame(0, $this->at('23:30')->sendDue(1));
+
+        $this->rule(['rule_type' => 'daily_summary', 'send_time' => '22:30:00']);
+        $this->assertSame(1, $this->at('23:30')->sendDue(1));
+    }
+
+    public function testQuietHoursAreSavedOnTheProfile(): void
+    {
+        $profile = fn (array $payload, int $status = 200) => $this->api('PATCH', '', $payload, $status, 'api/me')['profile'] ?? null;
+
+        $saved = $profile(['quiet_start' => '22:15', 'quiet_end' => '06:30']);
+        $this->assertSame(['22:15:00', '06:30:00'], [$saved['quiet_start'], $saved['quiet_end']]);
+        $this->assertSame('22:15:00', $profile(['display_name' => 'Alex'])['quiet_start'], 'other updates leave them alone');
+        foreach ([['quiet_start' => '22:00'], ['quiet_start' => '25:00', 'quiet_end' => '06:00'], ['quiet_start' => '06:00', 'quiet_end' => '06:00']] as $invalid) {
+            $profile($invalid, 422);
+        }
+        $this->assertNull($profile(['quiet_start' => null, 'quiet_end' => null])['quiet_start']);
+    }
+
     public function testReachingTheTargetEndsReminders(): void
     {
         $this->rule(['rule_type' => 'behind_goal', 'send_time' => '08:00:00', 'end_time' => '20:00:00', 'interval_minutes' => 60]);
@@ -143,7 +201,7 @@ final class NotificationScheduleTest extends CIUnitTestCase
         $this->assertSame('push_not_configured', $item['problem']);
 
         $id = '/' . $item['id'];
-        $this->api('PATCH', $id, ['send_time' => '19:00'], 422);
+        $this->api('PATCH', $id, ['send_time' => '18:30'], 422);
         $this->api('PATCH', $id, ['interval_minutes' => 5], 422);
         $this->api('PATCH', $id, ['end_time' => 'late'], 422);
         $this->assertSame(90, $this->api('PATCH', $id, ['enabled' => false])['item']['interval_minutes']);
@@ -168,28 +226,28 @@ final class NotificationScheduleTest extends CIUnitTestCase
         return (int) (new NotificationRuleModel())->insert($data + ['user_id' => 1, 'target_id' => $this->targetId, 'is_enabled' => 1, 'timezone' => ''], true);
     }
 
-    private function drink(string $time, int $ml): int
+    private function drink(string $time, int $ml, ?string $day = null): int
     {
         return (int) (new IntakeEventModel())->insert([
-            'user_id' => 1, 'event_time' => $this->day . ' ' . $time . ':00', 'volume_ml' => $ml, 'effective_volume_ml' => $ml, 'hydration_factor' => 1, 'source' => 'manual',
+            'user_id' => 1, 'event_time' => ($day ?? $this->day) . ' ' . $time . ':00', 'volume_ml' => $ml, 'effective_volume_ml' => $ml, 'hydration_factor' => 1, 'source' => 'manual',
         ], true);
     }
 
-    private function at(string $time): ClockedNotificationService
+    private function at(string $time, ?string $day = null): ClockedNotificationService
     {
         $service = new ClockedNotificationService();
-        $service->now = new DateTimeImmutable($this->day . ' ' . $time, new DateTimeZone('UTC'));
+        $service->now = new DateTimeImmutable(($day ?? $this->day) . ' ' . $time, new DateTimeZone('UTC'));
 
         return $service;
     }
 
-    private function api(string $method, string $path, array $payload = [], int $status = 200): ?array
+    private function api(string $method, string $path, array $payload = [], int $status = 200, string $base = 'api/notification-rules'): ?array
     {
         $result = $this
             ->withSession(AuthService::sessionData((new UserModel())->find(1)))
             ->withHeaders([csrf_header() => csrf_hash()])
             ->withBody($payload === [] ? '' : json_encode($payload), 'application/json')
-            ->call($method, 'api/notification-rules' . $path);
+            ->call($method, $base . $path);
         $result->assertStatus($status);
 
         return json_decode((string) $result->response()->getBody(), true)['data'] ?? null;
