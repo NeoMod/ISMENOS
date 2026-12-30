@@ -177,6 +177,7 @@ final class PushNotificationServiceTest extends CIUnitTestCase
         $this->assertSame(1, $result['sent']);
         $this->assertSame('ISMENOS test push', $service->lastPayload['title']);
         $this->assertSame('Test push notification from ISMENOS.', $service->lastPayload['body']);
+        $this->assertStringEndsWith('/app/', $service->lastPayload['url']);
     }
 
     public function testTestDeliveryForUserReportsSendFailure(): void

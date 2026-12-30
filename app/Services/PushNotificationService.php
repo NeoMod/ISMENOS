@@ -156,7 +156,6 @@ class PushNotificationService
             'ISMENOS test push',
             'Test push notification from ISMENOS.',
             [
-                'click_path' => '/app/settings',
                 'tag' => 'test-push',
                 'topic' => 'test-push',
             ],
