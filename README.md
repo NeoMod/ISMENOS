@@ -131,7 +131,6 @@ Public / operator docs:
 
 Developer docs:
 
-- [Dev Container](docs/DEVCONTAINER.md)
 - [Roadmap](ROADMAP.md)
 - [Contributing](CONTRIBUTING.md)
 - [Security Policy](SECURITY.md)
