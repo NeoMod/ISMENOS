@@ -792,6 +792,160 @@ textarea {
   }
 }
 
+.clock-part {
+  min-height: 56px;
+  font-size: 36px;
+  padding-inline: 12px;
+  border-radius: 14px;
+  color: #475569;
+  transition: background-color 200ms ease, color 200ms ease;
+}
+
+.dark .clock-part {
+  color: #cbd5e1;
+}
+
+.clock-part[aria-pressed='true'],
+.dark .clock-part[aria-pressed='true'] {
+  background: rgb(20 121 242 / 0.14);
+  color: #0b5fcc;
+}
+
+.dark .clock-part[aria-pressed='true'] {
+  color: #93c5fd;
+}
+
+.clock-face {
+  position: relative;
+  width: min(100%, 272px);
+  aspect-ratio: 1;
+  margin: 10px auto 4px;
+  border-radius: 50%;
+  background: #e8f1fb;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.dark .clock-face {
+  background: #1e293b;
+}
+
+.clock-face::after {
+  content: '';
+  position: absolute;
+  inset: calc(50% - 4px);
+  border-radius: 50%;
+  background: #1479f2;
+}
+
+.clock-hand {
+  position: absolute;
+  left: calc(50% - 1px);
+  bottom: 50%;
+  width: 2px;
+  background: #1479f2;
+  transform-origin: 50% 100%;
+}
+
+.clock-hand::before {
+  content: '';
+  position: absolute;
+  top: -19px;
+  left: -18px;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: #1479f2;
+}
+
+.clock-mark {
+  position: absolute;
+  width: 38px;
+  height: 38px;
+  margin: -19px;
+  border-radius: 50%;
+  font-size: 16px;
+  font-weight: 700;
+  transition: color 120ms ease;
+}
+
+.clock-mark-inner {
+  font-size: 13px;
+  color: #475569;
+}
+
+.dark .clock-mark-inner {
+  color: #cbd5e1;
+}
+
+.clock-mark[aria-pressed='true'],
+.dark .clock-mark[aria-pressed='true'] {
+  color: #fff;
+}
+
+/* Quiet hours: a bell that swings when touched and is crossed out once silenced. */
+.quiet-bell {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  flex-shrink: 0;
+  border-radius: 15px;
+  background: rgb(20 121 242 / 0.14);
+  color: #1479f2;
+  transition: background-color 240ms ease, color 240ms ease;
+}
+
+.quiet-bell:has(:checked) {
+  background: #4338ca;
+  color: #fff;
+}
+
+.quiet-bell:has(:focus-visible) {
+  outline: 2px solid #1479f2;
+  outline-offset: 2px;
+}
+
+.quiet-bell input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.bell-ring {
+  transform-origin: 50% 10%;
+  animation: bell-ring 700ms ease-in-out;
+}
+
+@keyframes bell-ring {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+
+  15% {
+    transform: rotate(22deg);
+  }
+
+  35% {
+    transform: rotate(-18deg);
+  }
+
+  55% {
+    transform: rotate(12deg);
+  }
+
+  75% {
+    transform: rotate(-6deg);
+  }
+}
+
 .chip {
   min-height: 40px;
   border-radius: 10px;

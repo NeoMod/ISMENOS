@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, watch, type Component } from 'vue';
-import { Droplet, GlassWater, Plus, RefreshCw, Trash2, Zap } from 'lucide-vue-next';
+import { Droplet, GlassWater, Plus, Info, RefreshCw, Trash2, Zap } from 'lucide-vue-next';
 import { api, toApiError, type NfcTag } from '../api';
 import { clearFieldErrors, errorDetail, flagValue, setFieldError, type FieldErrors } from '../forms';
 import { activeQuickActions, createdNfcTag, defaultDrinkTypeId, drinkTypeName, drinkTypes, drinkTypesMissing, enabledContainers, findContainer, findQuickAction, formatVolume, isPending, isSaving, nfcTags, quickActionSubtitle, runMutation } from '../store';
 import SettingsCard from './SettingsCard.vue';
 import CarouselSelect from '../components/CarouselSelect.vue';
+import BaseDialog from '../components/BaseDialog.vue';
 import SweepButton from '../components/SweepButton.vue';
 import NewTagPanel from './NewTagPanel.vue';
 import SwipeRow from '../components/SwipeRow.vue';
@@ -154,6 +155,7 @@ function setNfcInputMode(mode: NfcInputMode) {
   nfcForm.value.container_id = null;
 }
 
+const infoOpen = ref(false);
 const created = ref(false);
 let createdTimer = 0;
 
@@ -227,6 +229,14 @@ watch(defaultDrinkTypeId, (id) => {
 
 <template>
   <SettingsCard title="NFC tags" description="Log a drink by tapping a tag with your phone." split>
+    <template #actions>
+      <button class="-mr-2 -mt-2 grid h-11 w-11 shrink-0 place-items-center rounded-full text-water transition hover:bg-sky-100 dark:hover:bg-slate-800" type="button" aria-label="About tag addresses" aria-haspopup="dialog" @click="infoOpen = true"><Info class="h-6 w-6" aria-hidden="true" /></button>
+      <BaseDialog v-if="infoOpen" title="Tag addresses" @close="infoOpen = false">
+        <p class="text-sm font-medium">An address works like a password, so for your safety it is shown only once.</p>
+        <p class="mt-3 text-sm font-medium">Lost it? Hold <RefreshCw class="inline h-4 w-4" aria-label="New address" /> next to the tag to get a new one, then rewrite the tag: the old address stops working.</p>
+        <SweepButton class="mt-5 w-full" label="Got it" @click="infoOpen = false" />
+      </BaseDialog>
+    </template>
     <form class="space-y-3" @submit.prevent="createNfcTag">
       <input v-model="nfcForm.label" class="tap w-full rounded-lg border border-slate-300 bg-white px-3 dark:border-slate-700 dark:bg-slate-950" :disabled="isSaving" type="text" aria-label="NFC label">
       <div class="grid grid-cols-2 gap-3">
@@ -290,12 +300,8 @@ watch(defaultDrinkTypeId, (id) => {
       </Transition>
     </Teleport>
       <div class="row-list">
-        <h3 class="font-extrabold">Your tags</h3>
         <p v-if="!nfcTags.length" class="rounded-xl bg-slate-50 px-3 py-4 text-sm font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400">No tags yet.</p>
-        <template v-else>
-          <p class="text-sm font-medium text-slate-500 dark:text-slate-400">For your safety an address is shown only once. Lost it? Hold <RefreshCw class="inline h-4 w-4" aria-label="New address" /> to get a new one, then rewrite the tag: the old address stops working.</p>
-          <p class="touch-only text-xs font-semibold text-slate-500 dark:text-slate-400">Swipe a row left to delete it.</p>
-        </template>
+        <p v-else class="touch-only text-xs font-semibold text-slate-500 dark:text-slate-400">Swipe a row left to delete it.</p>
         <SwipeRow v-for="tag in nfcTags" :key="tag.id" :remove="() => deleteNfcTag(tag)" :disabled="isSaving">
           <div class="flex items-center justify-between gap-3">
           <div class="min-w-0 transition" :class="{ 'opacity-50 grayscale': !flagValue(tag.is_enabled) }">

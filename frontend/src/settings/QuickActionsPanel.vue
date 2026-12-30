@@ -408,19 +408,16 @@ watch(defaultDrinkTypeId, (id) => {
         No quick actions yet.
       </div>
       <SwipeRow v-for="action in quickActionsSorted" :key="action.id" :remove="() => deleteQuickAction(action)" :disabled="isSaving" :locked="isBuiltInCustomQuickAction(action) ? 'Built-in' : undefined">
-        <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div class="flex min-w-0 gap-3 transition" :class="{ 'opacity-50 grayscale': !flagValue(action.is_enabled) }">
-            <component :is="actionIcon(action)" class="tint mt-0.5 h-6 w-6 shrink-0" :style="{ '--tint': action.color }" aria-hidden="true" />
+        <div class="flex flex-wrap items-center gap-3">
+          <div class="flex min-w-[6.5rem] flex-1 items-center gap-3 transition" :class="{ 'opacity-50 grayscale': !flagValue(action.is_enabled) }">
+            <component :is="actionIcon(action)" class="tint h-6 w-6 shrink-0" :style="{ '--tint': action.color }" aria-hidden="true" />
             <div class="min-w-0">
-              <p class="font-bold">{{ action.label }}</p>
+              <p class="truncate font-bold">{{ action.label }}</p>
               <p class="truncate text-sm text-slate-500 dark:text-slate-400">{{ quickActionSubtitle(action) }}</p>
-              <div class="mt-1 flex flex-wrap items-center gap-2">
-                <p class="text-xs font-semibold" :class="flagValue(action.is_enabled) ? 'text-water' : 'text-slate-500 dark:text-slate-400'">{{ flagValue(action.is_enabled) ? 'Enabled' : 'Disabled' }}</p>
-                <span v-if="isBuiltInCustomQuickAction(action)" class="rounded-full bg-slate-200 px-2 py-0.5 text-[11px] font-bold text-slate-700 dark:bg-slate-700 dark:text-slate-200">Built-in</span>
-              </div>
+              <span v-if="isBuiltInCustomQuickAction(action)" class="mt-1 inline-block rounded-full bg-slate-200 px-2 py-0.5 text-[11px] font-bold text-slate-700 dark:bg-slate-700 dark:text-slate-200">Built-in</span>
             </div>
           </div>
-          <div class="flex shrink-0 items-center justify-end gap-2">
+          <div class="ml-auto flex shrink-0 items-center gap-2">
             <ToggleSwitch :on="flagValue(action.is_enabled)" :label="`${action.label} enabled`" :disabled="isSaving" @toggle="toggleQuickAction(action)" />
             <FillButton :label="`Edit ${action.label}`" tip="Edit" :disabled="isSaving" @click="editQuickAction(action)"><Pencil class="h-5 w-5" aria-hidden="true" /></FillButton>
             <HoldButton icon class="mouse-only" :label="`Delete ${action.label}`" :disabled="isSaving || isBuiltInCustomQuickAction(action)" :tip="isBuiltInCustomQuickAction(action) ? 'Built-in, cannot be deleted' : undefined" @confirm="deleteQuickAction(action)"><Trash2 class="h-5 w-5" aria-hidden="true" /></HoldButton>

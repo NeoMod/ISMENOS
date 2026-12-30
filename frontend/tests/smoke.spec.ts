@@ -740,8 +740,10 @@ test('reminders can be added, tested, paused and explain why they cannot be deli
   await expect(section.getByText('Choose two different times.')).toBeVisible();
   expect(calls).toEqual([]);
 
+  await section.getByRole('button', { name: /^Until hours/ }).click();
   await section.getByRole('button', { name: 'Until hour 02' }).click();
   await expect(section.getByText(/This runs past midnight/)).toBeVisible();
+  await section.getByRole('button', { name: /^Until hours/ }).click();
   await section.getByRole('button', { name: 'Until hour 20' }).click();
   await section.getByRole('button', { name: 'Until minute 30' }).click();
   await section.getByRole('button', { name: /^At most every/ }).click();
@@ -780,7 +782,7 @@ test('quiet hours can be set past midnight and turned off', async ({ page }) => 
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(quiet).not.toBeChecked();
   await quiet.click();
-  await dialog.getByRole('button', { name: /^Quiet from/ }).click();
+  await dialog.getByRole('button', { name: /^Quiet from \d/ }).click();
   await dialog.getByRole('button', { name: 'Quiet from hour 23' }).click();
   await dialog.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByRole('status').getByText('Quiet from 23:00 to 07:00.')).toBeVisible();
@@ -1927,4 +1929,74 @@ test('phone tab bar shrinks, hides on scroll down and returns on scroll up', asy
   await expect(bar).toHaveAttribute('data-size', 'hidden');
   await page.evaluate(() => window.scrollTo(0, 360));
   await expect(bar).toHaveAttribute('data-size', 'full');
+});
+
+test('clock picks hours, any minute by dragging, and works from the keyboard', async ({ page }) => {
+  await page.goto('/#/settings/notifications/schedule');
+  const section = page.getByRole('region', { name: 'Schedule' });
+  const field = section.getByRole('button', { name: /^From \d/ });
+  await field.click();
+  await page.waitForTimeout(350);
+  await section.getByRole('button', { name: 'From hour 00' }).click();
+  await expect(field).toHaveText(/00:00/);
+
+  // Moves to the minutes by itself; dragging reaches 37, which is not printed on the face.
+  const face = section.locator('.clock-face').first();
+  await face.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+  const box = (await face.boundingBox())!;
+  const at = (minute: number) => {
+    const angle = (minute / 60) * 2 * Math.PI;
+    return [box.x + box.width / 2 + Math.sin(angle) * box.width * 0.41, box.y + box.height / 2 - Math.cos(angle) * box.height * 0.41] as const;
+  };
+  await page.mouse.move(...at(15));
+  await page.mouse.down();
+  await page.mouse.move(...at(30));
+  await page.mouse.move(...at(37));
+  await page.mouse.up();
+  await expect(field).toHaveText(/00:37/);
+  await section.getByRole('button', { name: /^From hours/ }).focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('ArrowDown');
+  await expect(field).toHaveText(/23:37/);
+});
+
+test('send test says whether the message reached this device', async ({ page }) => {
+  const endpoint = 'https://push.example.test/device-current';
+  await page.clock.install();
+  await mockPushEnvironment(page, { permission: 'granted', currentEndpoint: endpoint });
+  await page.addInitScript(() => {
+    const events = new EventTarget();
+    Object.assign(navigator.serviceWorker, {
+      addEventListener: events.addEventListener.bind(events),
+      removeEventListener: events.removeEventListener.bind(events),
+    });
+    Object.assign(window, { pushArrives: () => events.dispatchEvent(new MessageEvent('message', { data: { type: 'push-shown', tag: 'test' } })) });
+  });
+  await page.route('**/api/notification-rules**', (route) => fulfillJson(route, apiOk(route.request().url().endsWith('/test')
+    ? { sent: 1, failed: 0, problem: null }
+    : { items: [{ id: 5, type: 'daily_summary', target_id: null, send_time: '21:00:00', end_time: null, interval_minutes: null, timezone: null, enabled: true, last_sent_at: null, last_failed_at: null, problem: null }] })));
+  await page.goto('/#/settings/notifications/schedule');
+  const send = page.getByRole('button', { name: 'Send test' });
+
+  let answered = page.waitForResponse('**/notification-rules/5/test');
+  await send.click();
+  await answered;
+  await page.evaluate(() => (window as unknown as { pushArrives: () => void }).pushArrives());
+  await expect(page.getByText(/The test arrived on this device/)).toBeVisible();
+
+  answered = page.waitForResponse('**/notification-rules/5/test');
+  await send.click();
+  await answered;
+  await expect(send).toBeEnabled();
+  await page.clock.fastForward(21_000);
+  await expect(page.getByText(/has not arrived here yet/)).toBeVisible();
+});
+
+test('tag address notice opens from the info button', async ({ page }) => {
+  await page.goto('/#/settings/nfc');
+  await expect(page.getByText(/shown only once/)).toHaveCount(0);
+  await page.getByRole('button', { name: 'About tag addresses' }).click();
+  await expect(page.getByRole('dialog', { name: 'Tag addresses' }).getByText(/shown only once/)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 });
