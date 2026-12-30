@@ -36,6 +36,7 @@ Use real deploy where possible. Prefer real phones, real browsers, and pinned pr
 
 - [ ] NFC tag creation returns short `/s/{token}` URL.
 - [ ] Raw token is shown only once at creation.
+- [ ] **New address** gives a working URL, and the old one shows an error and logs nothing.
 - [ ] Android-written tag scans reliably.
 - [ ] `silent_log` shows minimal page and returns to dashboard.
 - [ ] `confirmation_page` shows logged amount and dashboard link.

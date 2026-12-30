@@ -11,9 +11,23 @@ Never encode user id, volume, drink type, or action metadata into URL. Server re
 ## Token Storage
 
 - raw token is generated once
-- API returns raw token and `short_url` only at create time
+- API returns raw token and `short_url` only when a tag is created or given a new address
 - database stores only `sha256(token)` in `nfc_tags.token_hash`
 - later API list responses do not expose raw token
+
+## Why An Address Cannot Be Shown Again
+
+A tag's address works like a password: whoever has it can run the tag's action without signing in. That is what makes a tap instant, so ISMENOS protects the address the way passwords are protected.
+
+- **Random:** each address holds at least 64 bits of secure randomness (96 by default, `NFC_TOKEN_BYTES`), and scans are rate limited, so guessing is not practical.
+- **Stored only as a hash:** a leaked database or backup contains no working tag addresses. Because the secret is long and random, a plain SHA-256 cannot be reversed by trying likely values, as it could be for a human password.
+- **Shown once:** nobody can look up an existing address later, including the server's admin or someone who gets into a signed-in session.
+- **Replaceable:** Settings → NFC → **New address** issues a new secret and disables the old one at once. Use it when a tag is lost, copied, or its address was shared by mistake. The tag keeps its settings and history.
+- **Limited:** an address can only run its own tag's action. It gives no access to the account, history or settings.
+
+A "Show address" button would need the address stored in readable form, which would give up the second and third points for a small convenience. That is why ISMENOS offers a replacement instead.
+
+What this does not cover: anyone who can scan the tag can read its address, and web server or proxy access logs contain the addresses that were opened. Treat those logs as private.
 
 ## Public Route
 
@@ -86,4 +100,4 @@ Public confirmation pages should be treated as view-only confirmation, not admin
 4. Copy returned `short_url`.
 5. Write that URL to NFC tag with Android NFC writing app.
 
-If URL is lost, create new tag. Raw token cannot be recovered later.
+If the URL is lost, hold **New address** on the tag in Settings → NFC and rewrite the tag. The previous URL stops working.

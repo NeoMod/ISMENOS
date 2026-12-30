@@ -40,11 +40,29 @@ class NfcService
 
         $id = $this->nfcTags->insert($payload, true);
         $tag = $this->nfcTags->find($id);
-        $public = $this->publicTag($tag);
-        $public['token'] = $token;
-        $public['short_url'] = $this->shortUrl($token);
 
-        return $public;
+        return $this->withAddress($tag, $token);
+    }
+
+    /**
+     * Gives the tag a new secret address; the previous one stops working at once. Only the hash is stored,
+     * so replacing the address is the only way to get one for an existing tag.
+     */
+    public function replaceAddress(int $userId, int $id): array
+    {
+        if ($this->nfcTags->where('user_id', $userId)->find($id) === null) {
+            throw new NotFoundException('NFC tag not found.');
+        }
+
+        $token = $this->generateToken();
+        $this->nfcTags->update($id, ['token_hash' => hash('sha256', $token)]);
+
+        return $this->withAddress($this->nfcTags->find($id), $token);
+    }
+
+    private function withAddress(array $tag, string $token): array
+    {
+        return $this->publicTag($tag) + ['token' => $token, 'short_url' => $this->shortUrl($token)];
     }
 
     public function update(int $userId, int $id, array $payload): array

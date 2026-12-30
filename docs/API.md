@@ -184,6 +184,7 @@ Containers cannot be used for intake until `capacity_ml` is set and `is_enabled=
 - `GET /api/nfc-tags`
 - `POST /api/nfc-tags`
 - `PATCH /api/nfc-tags/{id}`
+- `POST /api/nfc-tags/{id}/address` (replaces the tag's secret address)
 - `DELETE /api/nfc-tags/{id}`
 - `GET /s/{token}`
 - `GET /s/{token}/{eventId}` (read-only scan result)
@@ -199,7 +200,7 @@ Create NFC tag:
 }
 ```
 
-The create response includes raw `token` and `short_url` once. Later list responses omit token material.
+The create and address responses include raw `token` and `short_url` once. A new address makes the previous one return `404` at once; the tag keeps its id, settings and history. See [why addresses cannot be shown again](NFC.md#why-an-address-cannot-be-shown-again). Later list responses omit token material.
 
 Modes:
 

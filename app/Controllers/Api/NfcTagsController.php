@@ -21,6 +21,11 @@ class NfcTagsController extends BaseApiController
         return $this->handle(fn () => ['item' => (new NfcService())->update($this->userId(), $id, $this->jsonInput())]);
     }
 
+    public function replaceAddress(int $id)
+    {
+        return $this->handle(fn () => ['item' => (new NfcService())->replaceAddress($this->userId(), $id)]);
+    }
+
     public function delete(int $id)
     {
         return $this->handle(function () use ($id) {

@@ -45,7 +45,7 @@ onBeforeUnmount(cancel);
 
 <template>
   <button
-    :class="icon ? 'fill-btn fill-btn-danger select-none touch-manipulation' : 'relative select-none overflow-hidden'"
+    :class="icon ? ['fill-btn fill-btn-danger select-none touch-manipulation', { 'fill-btn-water': tone === 'water' }] : 'relative select-none overflow-hidden'"
     :data-holding="holding"
     :style="{ '--hold': `${HOLD_MS}ms` }"
     type="button"

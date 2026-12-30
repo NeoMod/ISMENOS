@@ -55,6 +55,7 @@ $routes->group('api', ['filter' => 'authSession'], static function ($routes) {
 
         $routes->post('nfc-tags', 'Api\NfcTagsController::create', $writeFilter);
         $routes->patch('nfc-tags/(:num)', 'Api\NfcTagsController::update/$1', $writeFilter);
+        $routes->post('nfc-tags/(:num)/address', 'Api\NfcTagsController::replaceAddress/$1', $writeFilter);
         $routes->delete('nfc-tags/(:num)', 'Api\NfcTagsController::delete/$1', $writeFilter);
 
         $routes->post('containers', 'Api\ContainersController::create', $writeFilter);

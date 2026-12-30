@@ -386,6 +386,7 @@ export const api = {
   nfcTags: () => request<{ items: NfcTag[] }>('/api/nfc-tags'),
   createNfcTag: (payload: Record<string, unknown>) => request<{ item: NfcTag }>('/api/nfc-tags', { method: 'POST', body: JSON.stringify(payload) }),
   updateNfcTag: (id: number, payload: Record<string, unknown>) => request<{ item: NfcTag }>(`/api/nfc-tags/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  replaceNfcAddress: (id: number) => request<{ item: NfcTag }>(`/api/nfc-tags/${id}/address`, { method: 'POST' }),
   deleteNfcTag: (id: number) => request<{ deleted: boolean }>(`/api/nfc-tags/${id}`, { method: 'DELETE' }),
   notificationTargets: () => request<{ items: NotificationTarget[] }>('/api/notification-targets'),
   createNotificationTarget: (payload: Record<string, unknown>) => request<{ item: NotificationTarget }>('/api/notification-targets', { method: 'POST', body: JSON.stringify(payload) }),

@@ -1425,6 +1425,9 @@ test('nfc tag url clears on form change, and tags can be turned off and deleted'
       tags = [{ ...tags[0], is_enabled: tags[0].is_enabled ? 0 : 1 }];
       return apiOk({ item: tags[0] });
     }
+    if (path === '/api/nfc-tags/7/address' && method === 'POST') {
+      return apiOk({ item: { ...tags[0], short_url: 'https://water.test/s/new' } });
+    }
     if (path === '/api/nfc-tags/7' && method === 'DELETE') {
       tags = [];
       return apiOk({ deleted: true });
@@ -1452,6 +1455,14 @@ test('nfc tag url clears on form change, and tags can be turned off and deleted'
 
   await nfc.getByLabel('NFC mode').selectOption('silent_log');
   await expect(address).toHaveCount(0);
+
+  const newAddress = nfc.getByRole('button', { name: 'New address for Desk glass' });
+  await newAddress.click({ delay: 200 });
+  await expect(page.getByText('Keep holding to confirm: New address for Desk glass.')).toBeVisible();
+  await expect(address).toHaveCount(0);
+  await newAddress.click(HOLD);
+  await expect(address.getByLabel('Tag address')).toHaveValue('https://water.test/s/new');
+  await address.getByRole('button', { name: 'Close address' }).click();
 
   const tagSwitch = nfc.getByRole('switch', { name: 'Desk glass enabled' });
   await expect(tagSwitch).toBeChecked();

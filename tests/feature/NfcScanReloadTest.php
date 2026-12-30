@@ -49,6 +49,32 @@ final class NfcScanReloadTest extends CIUnitTestCase
         $this->assertSame($afterUndo, $this->eventCount());
     }
 
+    public function testANewAddressReplacesTheOldOneAndKeepsTheTag(): void
+    {
+        $service = new NfcService();
+        $tag = $service->create(1, ['label' => 'Glass', 'volume_ml' => 250, 'drink_type_id' => 1]);
+        $session = \App\Services\AuthService::sessionData((new \App\Models\UserModel())->find(1));
+
+        $response = $this->withSession($session)->withHeaders([csrf_header() => csrf_hash()])->post('api/nfc-tags/' . $tag['id'] . '/address');
+        $response->assertStatus(200);
+        $new = json_decode((string) $response->response()->getBody(), true)['data']['item'];
+
+        $this->assertNotSame($tag['token'], $new['token']);
+        $this->assertStringEndsWith('/s/' . $new['token'], $new['short_url']);
+        $this->assertSame([$tag['id'], 'Glass', $tag['volume_ml']], [$new['id'], $new['label'], $new['volume_ml']]);
+        $this->assertArrayNotHasKey('token_hash', $new);
+        $this->seeInDatabase('nfc_tags', ['id' => $tag['id'], 'token_hash' => hash('sha256', $new['token'])]);
+
+        $before = $this->eventCount();
+        $this->call('GET', 's/' . $tag['token'])->assertStatus(404);
+        $this->assertSame($before, $this->eventCount());
+        $this->scan($new['token']);
+        $this->assertSame($before + 1, $this->eventCount());
+
+        $this->expectException(\App\Exceptions\NotFoundException::class);
+        $service->replaceAddress(2, (int) $tag['id']);
+    }
+
     public function testEachRealScanStillLogs(): void
     {
         $token = $this->createTag();

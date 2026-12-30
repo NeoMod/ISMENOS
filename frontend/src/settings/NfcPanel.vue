@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch, type Component } from 'vue';
-import { Droplet, GlassWater, Plus, Trash2, Zap } from 'lucide-vue-next';
+import { Droplet, GlassWater, Plus, RefreshCw, Trash2, Zap } from 'lucide-vue-next';
 import { api, toApiError, type NfcTag } from '../api';
 import { clearFieldErrors, errorDetail, flagValue, setFieldError, type FieldErrors } from '../forms';
 import { activeQuickActions, createdNfcTag, defaultDrinkTypeId, drinkTypeName, drinkTypes, drinkTypesMissing, enabledContainers, findContainer, findQuickAction, formatVolume, isPending, isSaving, nfcTags, quickActionSubtitle, runMutation } from '../store';
@@ -199,6 +199,14 @@ async function toggleNfcTag(tag: NfcTag) {
   });
 }
 
+async function replaceAddress(tag: NfcTag) {
+  await runMutation('replace-nfc-address', async () => {
+    createdNfcTag.value = (await api.replaceNfcAddress(tag.id)).item;
+  }, {
+    successMessage: `New address for ${tag.label}. The old one no longer works.`,
+  });
+}
+
 async function deleteNfcTag(tag: NfcTag) {
   await runMutation('delete-nfc-tag', async () => {
     await api.deleteNfcTag(tag.id);
@@ -278,13 +286,16 @@ watch(defaultDrinkTypeId, (id) => {
     </form>
     <Teleport to="body">
       <Transition name="reveal">
-        <NewTagPanel v-if="createdNfcTag" :key="createdNfcTag.id" :tag="createdNfcTag" @close="createdNfcTag = null" />
+        <NewTagPanel v-if="createdNfcTag" :key="createdNfcTag.short_url" :tag="createdNfcTag" @close="createdNfcTag = null" />
       </Transition>
     </Teleport>
       <div class="row-list">
         <h3 class="font-extrabold">Your tags</h3>
         <p v-if="!nfcTags.length" class="rounded-xl bg-slate-50 px-3 py-4 text-sm font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400">No tags yet.</p>
-        <p v-else class="touch-only text-xs font-semibold text-slate-500 dark:text-slate-400">Swipe a row left to delete it.</p>
+        <template v-else>
+          <p class="text-sm font-medium text-slate-500 dark:text-slate-400">For your safety an address is shown only once. Lost it? Hold <RefreshCw class="inline h-4 w-4" aria-label="New address" /> to get a new one, then rewrite the tag: the old address stops working.</p>
+          <p class="touch-only text-xs font-semibold text-slate-500 dark:text-slate-400">Swipe a row left to delete it.</p>
+        </template>
         <SwipeRow v-for="tag in nfcTags" :key="tag.id" :remove="() => deleteNfcTag(tag)" :disabled="isSaving">
           <div class="flex items-center justify-between gap-3">
           <div class="min-w-0 transition" :class="{ 'opacity-50 grayscale': !flagValue(tag.is_enabled) }">
@@ -295,6 +306,7 @@ watch(defaultDrinkTypeId, (id) => {
           </div>
           <div class="flex shrink-0 items-center gap-2">
             <ToggleSwitch :on="flagValue(tag.is_enabled)" :label="`${tag.label} enabled`" :disabled="isSaving" @toggle="toggleNfcTag(tag)" />
+            <HoldButton icon tone="water" tip="Hold for a new address" :label="`New address for ${tag.label}`" :disabled="isSaving" @confirm="replaceAddress(tag)"><RefreshCw class="h-5 w-5" aria-hidden="true" /></HoldButton>
             <HoldButton icon class="mouse-only" :label="`Delete ${tag.label}`" :disabled="isSaving" @confirm="deleteNfcTag(tag)"><Trash2 class="h-5 w-5" aria-hidden="true" /></HoldButton>
           </div>
           </div>

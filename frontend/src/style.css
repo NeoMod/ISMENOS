@@ -634,6 +634,16 @@ textarea {
   --fill: #e11d48;
 }
 
+/* Held like Delete, but for actions that are not a deletion. */
+.fill-btn-danger.fill-btn-water {
+  --fill: #1479f2;
+  color: #1479f2;
+}
+
+.dark .fill-btn-danger.fill-btn-water {
+  color: #93c5fd;
+}
+
 .dark .fill-btn {
   color: #93c5fd;
 }
@@ -739,7 +749,7 @@ textarea {
 
   .fill-btn-danger:not(:disabled):hover {
     border-color: var(--fill);
-    background: rgb(225 29 72 / 0.12);
+    background: color-mix(in srgb, var(--fill) 12%, transparent);
   }
 }
 
