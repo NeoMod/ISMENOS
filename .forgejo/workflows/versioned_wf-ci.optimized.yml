@@ -9,10 +9,6 @@ on:
       - "*.*.*"
   pull_request:
 
-permissions:
-  contents: read
-  packages: write
-
 jobs:
   alpha:
     runs-on: docker
