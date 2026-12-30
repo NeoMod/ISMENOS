@@ -463,12 +463,14 @@ test('app loads and today page visible', async ({ page }) => {
 });
 
 test('loading state shows no demo values and empty api resolves to zero state', async ({ page }) => {
+  let releaseApi = () => {};
+  const apiReleased = new Promise<void>((resolve) => { releaseApi = resolve; });
   await page.route('**/api/**', async (route) => {
     const url = new URL(route.request().url());
     const path = url.pathname;
     const method = route.request().method();
 
-    await new Promise((resolve) => setTimeout(resolve, 150));
+    await apiReleased;
 
     if (path === '/api/me' && method === 'GET') {
       await fulfillJson(route, apiOk({
@@ -516,6 +518,7 @@ test('loading state shows no demo values and empty api resolves to zero state', 
   await expect(page.getByText('Loading dashboard…')).toBeVisible();
   await expect(page.getByText('900 ml')).toHaveCount(0);
   await expect(page.getByText('2,400 ml')).toHaveCount(0);
+  releaseApi();
 
   await expect(page.getByText(/0% of 2,000 ml|0% of 2000 ml/)).toBeVisible();
   await expect(page.getByText('No events yet')).toBeVisible();
@@ -978,6 +981,52 @@ test('container enabled false persists after save', async ({ page }) => {
   expect(updatePayload?.is_enabled).toBe(false);
   await expect(page.getByText('Container saved.')).toBeVisible();
   await expect(containersCard.getByText('Disabled')).toBeVisible();
+});
+
+test('nfc tag url clears on form change, and tags can be turned off and deleted', async ({ page }) => {
+  let tags: Record<string, unknown>[] = [];
+  await mockApi(page, (method, path) => {
+    if (path === '/api/nfc-tags' && method === 'GET') {
+      return apiOk({ items: tags });
+    }
+    if (path === '/api/nfc-tags' && method === 'POST') {
+      tags = [{ id: 7, label: 'Desk glass', mode: 'dashboard_redirect', action_type: 'log_intake', quick_action_id: null, volume_ml: 250, drink_type_id: 1, is_enabled: 1, short_path: '/s/{token}' }];
+      return apiOk({ item: { ...tags[0], short_url: 'https://water.test/s/abc' } }, 201);
+    }
+    if (path === '/api/nfc-tags/7' && method === 'PATCH') {
+      tags = [{ ...tags[0], is_enabled: tags[0].is_enabled ? 0 : 1 }];
+      return apiOk({ item: tags[0] });
+    }
+    if (path === '/api/nfc-tags/7' && method === 'DELETE') {
+      tags = [];
+      return apiOk({ deleted: true });
+    }
+    return defaultApiResponse(method, path);
+  });
+
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Settings' }).click();
+  const nfc = await openSettingsSection(page, 'NFC');
+  await nfc.getByLabel('NFC mode').selectOption('dashboard_redirect');
+  await expect(nfc.getByText('Runs the action, then opens the dashboard straight away.')).toBeVisible();
+  await nfc.getByRole('button', { name: 'Create NFC tag' }).click();
+  await expect(nfc.getByText('https://water.test/s/abc')).toBeVisible();
+  await expect(nfc.getByText('Dashboard · Log · On')).toBeVisible();
+
+  await nfc.getByLabel('NFC mode').selectOption('silent_log');
+  await expect(nfc.getByText('https://water.test/s/abc')).toHaveCount(0);
+
+  await nfc.getByRole('button', { name: 'Turn off Desk glass' }).click();
+  await expect(nfc.getByText('Dashboard · Log · Off')).toBeVisible();
+  await nfc.getByRole('button', { name: 'Turn on Desk glass' }).click();
+  await expect(nfc.getByText('Dashboard · Log · On')).toBeVisible();
+
+  await page.evaluate(() => { window.confirm = () => false; });
+  await nfc.getByRole('button', { name: 'Delete Desk glass' }).click();
+  await expect(nfc.getByText('Dashboard · Log · On')).toBeVisible();
+  await page.evaluate(() => { window.confirm = () => true; });
+  await nfc.getByRole('button', { name: 'Delete Desk glass' }).click();
+  await expect(nfc.getByText('Dashboard · Log · On')).toHaveCount(0);
 });
 
 test('nfc direct volume hides container and quick action mode inherits fields', async ({ page }) => {

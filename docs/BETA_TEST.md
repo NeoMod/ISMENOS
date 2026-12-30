@@ -32,9 +32,10 @@ Use real deploy where possible. Prefer real phones, real browsers, and pinned pr
 - [ ] `silent_log` shows minimal page and returns to dashboard.
 - [ ] `confirmation_page` shows logged amount and dashboard link.
 - [ ] Reloading the confirmation page does not log again; a new tap does.
-- [ ] `dashboard_redirect` redirects correctly.
+- [ ] `dashboard_redirect` logs the amount, then opens the dashboard.
 - [ ] `custom_url_redirect` redirects correctly.
-- [ ] Disabled tag fails safely.
+- [ ] A tag turned off in Settings fails safely and works again once turned on.
+- [ ] Deleting a tag stops its URL and keeps the drinks it logged.
 - [ ] Repeated scans hit rate limit when abused.
 
 ## Undo

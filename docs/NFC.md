@@ -44,7 +44,9 @@ Never encode user id, volume, drink type, or action metadata into URL. Server re
 
 `dashboard_redirect`
 
-- redirects to `APP_BASE_URL`
+- runs the tag's action (log or undo)
+- redirects straight to `APP_BASE_URL`, without a confirmation page
+- for a tag that only opens the dashboard, use `custom_url_redirect` with your app URL
 
 `custom_url_redirect`
 

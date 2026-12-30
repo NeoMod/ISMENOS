@@ -215,7 +215,7 @@ final class NfcServiceTest extends CIUnitTestCase
 
         $this->assertSame('dashboard_redirect', $scan['mode']);
         $this->assertStringEndsWith('/', $scan['redirect_url']);
-        $this->assertCount(0, $intake->logCalls);
+        $this->assertCount(1, $intake->logCalls);
     }
 
     /**

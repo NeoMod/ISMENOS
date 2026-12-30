@@ -78,7 +78,7 @@ Current public NFC behavior:
 
 - `silent_log`: minimal confirmation, then dashboard redirect
 - `confirmation_page`: logged amount plus dashboard link
-- `dashboard_redirect`: direct redirect to dashboard
+- `dashboard_redirect`: runs the action, then opens the dashboard straight away
 - `custom_url_redirect`: direct redirect to configured URL
 
 Undo is not offered as public confirmation-page button. Use admin dashboard undo or dedicated NFC tag with `action_type=undo_last`.

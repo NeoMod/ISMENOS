@@ -76,10 +76,6 @@ class NfcService
 
         $this->nfcTags->update((int) $tag['id'], ['last_scanned_at' => gmdate('Y-m-d H:i:s')]);
 
-        if ($tag['mode'] === 'dashboard_redirect') {
-            return ['mode' => 'dashboard_redirect', 'redirect_url' => $this->baseUrl('/')];
-        }
-
         if ($tag['mode'] === 'custom_url_redirect' || $tag['action_type'] === 'custom_url') {
             if (empty($tag['custom_url'])) {
                 throw new InvalidArgumentException('custom_url is required for custom URL redirects.');
@@ -101,11 +97,16 @@ class NfcService
             $event = $this->intakeService->logIntake((int) $tag['user_id'], $payload, 'nfc', (int) $tag['id']);
         }
 
-        return [
+        $result = [
             'mode'  => $tag['mode'],
             'tag'   => $this->publicTag($tag),
             'event' => $event,
         ];
+        if ($tag['mode'] === 'dashboard_redirect') {
+            $result['redirect_url'] = $this->baseUrl('/');
+        }
+
+        return $result;
     }
 
     /**

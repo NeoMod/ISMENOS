@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import {
   BarChart3,
   ChevronRight,
@@ -95,7 +95,14 @@ const nfcForm = ref({
   container_id: null as number | null,
   custom_url: '',
 });
-const createdNfcUrl = ref('');
+const createdNfcTag = ref<NfcTag | null>(null);
+const NFC_MODES: Record<string, { label: string; hint: string }> = {
+  confirmation_page: { label: 'Confirm', hint: 'Runs the action, then shows the result with a dashboard button.' },
+  silent_log: { label: 'Silent', hint: 'Runs the action, shows the result for a moment, then opens the dashboard.' },
+  dashboard_redirect: { label: 'Dashboard', hint: 'Runs the action, then opens the dashboard straight away.' },
+  custom_url_redirect: { label: 'Custom URL', hint: 'Opens your URL. Logs nothing.' },
+};
+const NFC_ACTIONS: Record<string, string> = { log_intake: 'Log', undo_last: 'Undo last', custom_url: 'Custom URL' };
 const profileErrors = ref<FieldErrors>({});
 const nfcErrors = ref<FieldErrors>({});
 const customErrors = ref<FieldErrors>({});
@@ -1073,6 +1080,11 @@ function openSettingsPanel(panel: { value: HTMLDetailsElement | null }, focusTar
   });
 }
 
+// The shown URL belongs to the tag just created, not to the settings being edited next.
+watch(nfcForm, () => {
+  createdNfcTag.value = null;
+}, { deep: true });
+
 function setNfcInputMode(mode: 'volume' | 'container' | 'quick-action') {
   nfcInputMode.value = mode;
 
@@ -1429,7 +1441,7 @@ async function createNfcTag() {
         : null,
     };
     const response = await api.createNfcTag(payload);
-    createdNfcUrl.value = response.item.short_url || '';
+    createdNfcTag.value = response.item;
     nfcTags.value = (await api.nfcTags()).items;
   }, {
     successMessage: 'NFC tag created.',
@@ -1439,6 +1451,32 @@ async function createNfcTag() {
   if (success) {
     clearFieldErrors(nfcErrors);
   }
+}
+
+async function toggleNfcTag(tag: NfcTag) {
+  const enable = !flagValue(tag.is_enabled);
+  await runMutation('toggle-nfc-tag', async () => {
+    await api.updateNfcTag(tag.id, { is_enabled: enable ? 1 : 0 });
+    nfcTags.value = (await api.nfcTags()).items;
+  }, {
+    successMessage: enable ? 'NFC tag turned on.' : 'NFC tag turned off.',
+  });
+}
+
+async function deleteNfcTag(tag: NfcTag) {
+  if (!window.confirm(`Delete NFC tag "${tag.label}"? Its URL stops working for good. Logged drinks are kept.`)) {
+    return;
+  }
+
+  await runMutation('delete-nfc-tag', async () => {
+    await api.deleteNfcTag(tag.id);
+    if (createdNfcTag.value?.id === tag.id) {
+      createdNfcTag.value = null;
+    }
+    nfcTags.value = (await api.nfcTags()).items;
+  }, {
+    successMessage: 'NFC tag deleted.',
+  });
 }
 
 async function subscribeToPush() {
@@ -2689,10 +2727,7 @@ onBeforeUnmount(() => {
               <input v-model="nfcForm.label" class="tap w-full rounded-lg border border-slate-300 bg-white px-3 dark:border-slate-700 dark:bg-slate-950" :disabled="isSaving" type="text" aria-label="NFC label">
               <div class="grid grid-cols-2 gap-3">
                 <select v-model="nfcForm.mode" class="tap rounded-lg border border-slate-300 bg-white px-3 dark:border-slate-700 dark:bg-slate-950" :disabled="isSaving" aria-label="NFC mode">
-                  <option value="confirmation_page">Confirm</option>
-                  <option value="silent_log">Silent</option>
-                  <option value="dashboard_redirect">Dashboard</option>
-                  <option value="custom_url_redirect">Custom URL</option>
+                  <option v-for="(mode, value) in NFC_MODES" :key="value" :value="value">{{ mode.label }}</option>
                 </select>
                 <select
                   v-model="nfcForm.action_type"
@@ -2702,11 +2737,10 @@ onBeforeUnmount(() => {
                   :class="nfcErrors.action_type ? 'border-rose-400 dark:border-rose-700' : 'border-slate-300 dark:border-slate-700'"
                   aria-label="NFC action"
                 >
-                  <option value="log_intake">Log</option>
-                  <option value="undo_last">Undo last</option>
-                  <option value="custom_url">Custom URL</option>
+                  <option v-for="(label, value) in NFC_ACTIONS" :key="value" :value="value">{{ label }}</option>
                 </select>
               </div>
+              <p class="text-sm font-medium text-slate-500 dark:text-slate-400">{{ nfcForm.action_type === 'custom_url' ? NFC_MODES.custom_url_redirect.hint : NFC_MODES[nfcForm.mode].hint }}</p>
               <p v-if="nfcErrors.action_type" class="text-sm font-medium text-rose-700 dark:text-rose-300">{{ nfcErrors.action_type }}</p>
               <div v-if="nfcForm.action_type === 'log_intake'" class="grid grid-cols-3 gap-2 rounded-lg bg-slate-50 p-2 text-xs font-semibold sm:text-sm dark:bg-slate-800">
                 <button class="tap whitespace-nowrap rounded-lg px-2 py-2" :class="nfcUsesDirectVolume ? 'bg-water text-white' : 'bg-white text-slate-700 dark:bg-slate-900 dark:text-slate-200'" type="button" :disabled="isSaving" @click="setNfcInputMode('volume')">Direct</button>
@@ -2759,15 +2793,24 @@ onBeforeUnmount(() => {
                 <Plus class="h-5 w-5" />
                 {{ isPending('create-nfc-tag') ? 'Creating…' : 'Create NFC tag' }}
               </button>
-              <div v-if="createdNfcUrl" class="rounded-lg bg-slate-50 p-3 text-sm font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200" role="status">{{ createdNfcUrl }}</div>
+              <div v-if="createdNfcTag" class="rounded-lg bg-slate-50 p-3 text-sm font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200" role="status">
+                <p class="text-slate-500 dark:text-slate-400">URL for "{{ createdNfcTag.label }}". Copy it now: it is shown only once and disappears when you change the form.</p>
+                <p class="mt-1 break-all">{{ createdNfcTag.short_url }}</p>
+              </div>
               <div class="space-y-2">
-                <div v-for="tag in nfcTags" :key="tag.id" class="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-3 dark:bg-slate-800">
+                <div v-for="tag in nfcTags" :key="tag.id" class="flex items-center justify-between gap-3 rounded-lg bg-slate-50 px-3 py-3 dark:bg-slate-800">
                   <div class="min-w-0">
-                    <p class="font-bold">{{ tag.label }}</p>
+                    <p class="truncate font-bold">{{ tag.label }}</p>
                     <p class="truncate text-sm text-slate-500 dark:text-slate-400">{{ nfcTagMeta(tag) }}</p>
-                    <p class="mt-1 text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">{{ tag.mode }} · {{ tag.action_type }}</p>
+                    <p class="mt-1 text-xs font-semibold text-slate-500 dark:text-slate-400">{{ NFC_MODES[tag.mode]?.label ?? tag.mode }} · {{ NFC_ACTIONS[tag.action_type] ?? tag.action_type }} · <span :class="flagValue(tag.is_enabled) ? 'text-mint' : ''">{{ flagValue(tag.is_enabled) ? 'On' : 'Off' }}</span></p>
                   </div>
-                  <span class="text-sm font-bold" :class="flagValue(tag.is_enabled) ? 'text-mint' : 'text-slate-500'">{{ flagValue(tag.is_enabled) ? 'On' : 'Off' }}</span>
+                  <div class="flex shrink-0 flex-col gap-2 sm:flex-row">
+                    <button class="tap inline-flex min-w-[84px] items-center justify-center rounded-lg border border-slate-300 px-3 py-2 text-sm font-bold dark:border-slate-700" type="button" :disabled="isSaving" :aria-label="`${flagValue(tag.is_enabled) ? 'Turn off' : 'Turn on'} ${tag.label}`" @click="toggleNfcTag(tag)">{{ flagValue(tag.is_enabled) ? 'Turn off' : 'Turn on' }}</button>
+                    <button class="tap inline-flex min-w-[84px] items-center justify-center gap-2 rounded-lg border border-rose-300 px-3 py-2 text-sm font-bold text-rose-700 dark:border-rose-800 dark:text-rose-300" type="button" :disabled="isSaving" :aria-label="`Delete ${tag.label}`" @click="deleteNfcTag(tag)">
+                      <Trash2 class="h-4 w-4" />
+                      Delete
+                    </button>
+                  </div>
                 </div>
               </div>
             </form>

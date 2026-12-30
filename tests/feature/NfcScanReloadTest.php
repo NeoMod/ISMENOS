@@ -58,6 +58,20 @@ final class NfcScanReloadTest extends CIUnitTestCase
         $this->assertSame($before + 2, $this->eventCount());
     }
 
+    public function testDashboardModeRunsActionThenOpensDashboard(): void
+    {
+        $before = $this->eventCount();
+
+        foreach (['log_intake', 'undo_last'] as $i => $action) {
+            $token = $this->createTag(['mode' => 'dashboard_redirect', 'action_type' => $action]);
+            $result = $this->call('GET', 's/' . $token);
+
+            $result->assertRedirect();
+            $this->assertSame('/', parse_url((string) $result->getRedirectUrl(), PHP_URL_PATH));
+            $this->assertSame($before + $i + 1, $this->eventCount(), $action);
+        }
+    }
+
     public function testResultPageRejectsEventsFromOtherTags(): void
     {
         $eventId = basename($this->scan($this->createTag()));
