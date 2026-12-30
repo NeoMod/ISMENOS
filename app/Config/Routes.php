@@ -16,6 +16,7 @@ $routes->get('/s/(:segment)/(:num)', 'NfcController::result/$1/$2', ['filter' =>
 
 $routes->group('api', ['filter' => 'authSession'], static function ($routes) {
     $routes->get('me', 'Api\ProfileController::show');
+    $routes->get('users', 'Api\UsersController::index', ['filter' => 'adminOnly']);
     $routes->get('push/config', 'Api\PushSubscriptionsController::config');
     $routes->get('today', 'Api\TodayController::index');
     $routes->get('history', 'Api\HistoryController::index');
@@ -35,6 +36,9 @@ $routes->group('api', ['filter' => 'authSession'], static function ($routes) {
         $writeFilter = ['filter' => 'rateLimit:api-write,120,60'];
 
         $routes->patch('me', 'Api\ProfileController::update', $writeFilter);
+        $routes->post('me/password', 'Api\ProfileController::changePassword', ['filter' => 'rateLimit:password,10,300']);
+        $routes->post('users', 'Api\UsersController::create', ['filter' => ['adminOnly', 'rateLimit:api-write,120,60']]);
+        $routes->patch('users/(:num)', 'Api\UsersController::update/$1', ['filter' => ['adminOnly', 'rateLimit:api-write,120,60']]);
         $routes->post('push-subscriptions', 'Api\PushSubscriptionsController::create', $writeFilter);
         $routes->delete('push-subscriptions', 'Api\PushSubscriptionsController::deleteAll', $writeFilter);
         $routes->delete('push-subscriptions/(:num)', 'Api\PushSubscriptionsController::delete/$1', $writeFilter);

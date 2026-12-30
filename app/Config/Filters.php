@@ -16,6 +16,7 @@ use App\Filters\LoginRateLimitFilter;
 use App\Filters\RateLimitFilter;
 use App\Filters\AuthSessionFilter;
 use App\Filters\ApiCsrfFilter;
+use App\Filters\AdminOnlyFilter;
 
 class Filters extends BaseFilters
 {
@@ -42,6 +43,7 @@ class Filters extends BaseFilters
         'loginRateLimit' => LoginRateLimitFilter::class,
         'authSession'   => AuthSessionFilter::class,
         'apiCsrf'       => ApiCsrfFilter::class,
+        'adminOnly'     => AdminOnlyFilter::class,
     ];
 
     /**

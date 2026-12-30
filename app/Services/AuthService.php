@@ -11,8 +11,10 @@ use RuntimeException;
 class AuthService
 {
     public const SESSION_USER_ID = 'ismenos_auth_user_id';
-    public const SESSION_IS_ADMIN = 'ismenos_auth_is_admin';
+    /** Fingerprint of the password in use at sign-in, so changing it signs out every other session. */
+    public const SESSION_STAMP = 'ismenos_auth_stamp';
     public const MIN_PASSWORD_LENGTH = 12;
+    private const DUMMY_HASH = '$2y$12$xRuEBKA3FNW98UkFeWK70e/AVkeXqKsEGSMukEkQ8kVF22xo4D.la';
 
     private string $lastError = 'Invalid login.';
 
@@ -28,15 +30,13 @@ class AuthService
     public function currentUser(): ?array
     {
         $userId = (int) $this->session->get(self::SESSION_USER_ID);
-        $isAdmin = $this->session->get(self::SESSION_IS_ADMIN) === true;
-
-        if ($userId < 1 || ! $isAdmin) {
+        if ($userId < 1) {
             return null;
         }
 
-        $user = $this->users->find($userId);
-        if ($user === null) {
-            $this->logout();
+        $user = $this->users->where('is_enabled', 1)->find($userId);
+        if ($user === null || ! hash_equals(self::stamp($user), (string) $this->session->get(self::SESSION_STAMP))) {
+            $this->session->remove([self::SESSION_USER_ID, self::SESSION_STAMP]);
 
             return null;
         }
@@ -60,12 +60,11 @@ class AuthService
             return false;
         }
 
-        $user = $this->users
-            ->where('login_name', $loginName)
-            ->where('is_admin', 1)
-            ->first();
+        $user = $this->users->where('login_name', $loginName)->first();
+        // Verify against a dummy hash too, so response time does not reveal which names exist.
+        $valid = password_verify($password, (string) ($user['password_hash'] ?? '') ?: self::DUMMY_HASH);
 
-        if ($user === null || empty($user['password_hash'])) {
+        if ($user === null || ! $valid) {
             $this->lastError = $this->adminConfigured()
                 ? 'Invalid login.'
                 : 'Admin login not configured. Set ISMENOS_ADMIN_USERNAME and ISMENOS_ADMIN_PASSWORD or ISMENOS_ADMIN_PASSWORD_HASH.';
@@ -73,24 +72,33 @@ class AuthService
             return false;
         }
 
-        if (! password_verify($password, (string) $user['password_hash'])) {
-            $this->lastError = 'Invalid login.';
+        if ((int) $user['is_enabled'] !== 1) {
+            $this->lastError = 'This account is turned off. Ask your admin to turn it on.';
 
             return false;
         }
 
-        $this->session->regenerate();
-        $this->session->set([
-            self::SESSION_USER_ID => (int) $user['id'],
-            self::SESSION_IS_ADMIN => true,
-        ]);
+        $this->startSession($user);
 
         return true;
     }
 
+    /**
+     * @param array<string, mixed> $user
+     *
+     * @return array<string, int|string>
+     */
+    public static function sessionData(array $user): array
+    {
+        return [
+            self::SESSION_USER_ID => (int) $user['id'],
+            self::SESSION_STAMP   => self::stamp($user),
+        ];
+    }
+
     public function logout(): void
     {
-        $this->session->remove([self::SESSION_USER_ID, self::SESSION_IS_ADMIN]);
+        $this->session->remove([self::SESSION_USER_ID, self::SESSION_STAMP]);
         $this->session->destroy();
     }
 
@@ -146,38 +154,70 @@ class AuthService
     }
 
     /**
-     * Sets a new admin password and signs out every existing session.
+     * Sets a new admin password and signs the admin out everywhere.
      *
      * @return string login name of the updated admin
      */
     public function resetAdminPassword(string $password): string
     {
-        if (mb_strlen($password) < self::MIN_PASSWORD_LENGTH) {
-            throw new InvalidArgumentException(sprintf('Password must be at least %d characters.', self::MIN_PASSWORD_LENGTH));
-        }
-
         $admin = $this->configuredAdmin();
         if ($admin === null) {
             throw new NotFoundException('No admin account exists yet. The first login creates it from the ISMENOS_ADMIN_* environment values.');
         }
 
-        if (! $this->users->update((int) $admin['id'], ['password_hash' => password_hash($password, PASSWORD_DEFAULT)])) {
-            throw new RuntimeException('Failed to save the new password.');
-        }
-
-        $this->destroyAllSessions();
+        $this->setPassword((int) $admin['id'], $password);
 
         return (string) $admin['login_name'];
     }
 
-    private function destroyAllSessions(): void
+    /**
+     * Changes the signed-in user's own password and keeps only the current session.
+     */
+    public function changeOwnPassword(string $currentPassword, string $newPassword): void
     {
-        $config = config('Session');
-        foreach (glob($config->savePath . '/' . $config->cookieName . '*') ?: [] as $file) {
-            if (! @unlink($file) && is_file($file)) {
-                throw new RuntimeException('Password changed, but some sessions could not be signed out. Check permissions on the session directory and run the command again.');
-            }
+        $user = $this->currentUser() ?? throw new RuntimeException('Authentication required.');
+        if (! password_verify($currentPassword, (string) $user['password_hash'])) {
+            throw new InvalidArgumentException('current_password is incorrect.');
         }
+
+        $this->setPassword((int) $user['id'], $newPassword);
+        $this->startSession($this->users->find((int) $user['id']));
+    }
+
+    /**
+     * Existing sessions stop working because their password fingerprint no longer matches.
+     */
+    public function setPassword(int $userId, string $password): void
+    {
+        if (! $this->users->update($userId, ['password_hash' => self::hashPassword($password)])) {
+            throw new RuntimeException('Failed to save the new password.');
+        }
+    }
+
+    public static function hashPassword(string $password): string
+    {
+        if (mb_strlen($password) < self::MIN_PASSWORD_LENGTH) {
+            throw new InvalidArgumentException(sprintf('Password must be at least %d characters.', self::MIN_PASSWORD_LENGTH));
+        }
+
+        return password_hash($password, PASSWORD_DEFAULT);
+    }
+
+    /**
+     * @param array<string, mixed> $user
+     */
+    private static function stamp(array $user): string
+    {
+        return hash('sha256', (string) ($user['password_hash'] ?? ''));
+    }
+
+    /**
+     * @param array<string, mixed> $user
+     */
+    private function startSession(array $user): void
+    {
+        $this->session->regenerate();
+        $this->session->set(self::sessionData($user));
     }
 
     private function configuredAdmin(): ?array

@@ -6,7 +6,7 @@ Detailed production operations guide for Docker Compose deploys.
 
 - `docker-compose.yml` deploys prebuilt image only
 - `docker-compose.dev.yml` is dev-only and builds source locally
-- admin UI lives at `/app`
+- the app lives at `/app`
 - API lives at `/api/*`
 - public NFC route lives at `/s/{token}`
 
@@ -98,7 +98,21 @@ If no admin exists yet, first login bootstraps admin from env. No default passwo
 docker compose exec app php spark ismenos:reset-admin-password
 ```
 
-The command asks for the new password twice (at least 12 characters) and signs out all sessions. For scripts, pipe the password on stdin with `docker compose exec -T app ...`; it is not accepted as an argument.
+The command asks for the new password twice (at least 12 characters) and signs the admin out everywhere. For scripts, pipe the password on stdin with `docker compose exec -T app ...`; it is not accepted as an argument.
+
+### Add People
+
+The admin adds accounts in Settings > People, resets forgotten passwords, and turns accounts off. Turning someone off keeps their data but ends their sessions and stops their NFC tags and summaries.
+
+Anyone with an account can add Apprise targets, which make the server send requests to an address they choose. Only add people you trust.
+
+### Check Which Build Is Running
+
+`edge` is a moving tag. Docker keeps using the copy it already has until you pull again, so run `docker compose pull app` before `docker compose up -d app`, or turn on "Re-pull image" in Portainer. To see the commit of the running image:
+
+```sh
+docker inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$(docker compose ps -q app)"
+```
 
 ## Reverse Proxy
 
@@ -262,7 +276,7 @@ Images are published to `ghcr.io/neomod/ismenos`:
 - keep `APP_PROXY_IPS` limited to real proxy IPs/subnets
 - keep `.env` secret
 - startup fails if required secrets are missing
-- `/app` and `/api/*` require admin login
+- `/app` and `/api/*` require login; `/api/users` requires the admin
 - `/health` and `/s/{token}` stay public
 - API writes require CSRF protection
 - login allows 10 attempts per client IP, then one more every 30 seconds; behind a proxy, set `APP_PROXY_IPS` or all clients share one limit

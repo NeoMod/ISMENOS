@@ -70,7 +70,6 @@ final class AuthBoundaryTest extends CIUnitTestCase
 
         $result->assertRedirectTo('/app');
         $this->assertSame(1, session('ismenos_auth_user_id'));
-        $this->assertTrue(session('ismenos_auth_is_admin'));
         $this->seeInDatabase('users', [
             'id' => 1,
             'login_name' => 'admin',
@@ -90,7 +89,6 @@ final class AuthBoundaryTest extends CIUnitTestCase
         $api = $this
             ->withSession([
                 'ismenos_auth_user_id' => null,
-                'ismenos_auth_is_admin' => false,
             ])
             ->call('GET', 'api/me');
         $api->assertStatus(401);
@@ -170,10 +168,7 @@ final class AuthBoundaryTest extends CIUnitTestCase
      */
     private function authSession(): array
     {
-        return [
-            'ismenos_auth_user_id' => 1,
-            'ismenos_auth_is_admin' => true,
-        ];
+        return \App\Services\AuthService::sessionData((new \App\Models\UserModel())->find(1));
     }
 
     /**

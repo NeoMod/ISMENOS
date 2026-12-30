@@ -48,6 +48,12 @@ class PushNotificationService
     public function saveSubscription(int $userId, array $payload, ?string $userAgent = null): array
     {
         $normalized = $this->normalizeSubscriptionPayload($payload);
+        // A browser has one endpoint whoever is signed in; keep the previous person's notifications off it.
+        foreach ($this->subscriptions->where('endpoint', $normalized['endpoint'])->findAll() as $subscription) {
+            if ((int) $subscription['user_id'] !== $userId) {
+                $this->subscriptions->delete((int) $subscription['id']);
+            }
+        }
         $existing = $this->subscriptions
             ->withDeleted()
             ->where('user_id', $userId)

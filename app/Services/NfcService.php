@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Exceptions\NotFoundException;
 use App\Models\NfcTagModel;
+use App\Models\UserModel;
 use InvalidArgumentException;
 
 class NfcService
@@ -18,6 +19,7 @@ class NfcService
     public function __construct(
         private readonly NfcTagModel $nfcTags = new NfcTagModel(),
         private readonly IntakeService $intakeService = new IntakeService(),
+        private readonly UserModel $users = new UserModel(),
     ) {
     }
 
@@ -130,6 +132,10 @@ class NfcService
             throw new NotFoundException('NFC tag not found or disabled.');
         }
 
+        if ($this->users->where('is_enabled', 1)->find((int) $tag['user_id']) === null) {
+            throw new NotFoundException('NFC tag not found or disabled.');
+        }
+
         return $tag;
     }
 
@@ -176,6 +182,7 @@ class NfcService
             $data['volume_ml'] = $data['volume_ml'] === null ? null : max(1, (int) $data['volume_ml']);
         }
 
+        OwnedReferences::assertOwned($userId, $data);
         $data['user_id'] = $userId;
 
         return $data;

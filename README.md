@@ -4,7 +4,7 @@ Self-hosted, Android-friendly, NFC-first water intake tracker.
 
 ISMENOS serves:
 
-- protected admin UI at `/app`
+- app with a login for each person at `/app`
 - protected API at `/api/*`
 - short public NFC routes at `/s/{token}`
 
@@ -43,9 +43,9 @@ Production deploy uses prebuilt image with [`docker-compose.yml`](docker-compose
 Missing required secrets stop startup early.
 `AUTO_MIGRATE` exists for opt-in container startup migrations, but defaults to `false`. Manual migrate remains recommended path. If enabled, container waits for DB, runs `php spark migrate --all`, and exits on failure. Use it only with backups in place.
 
-## Admin Login
+## Accounts
 
-ISMENOS uses single-admin session auth.
+The admin signs in first and adds everyone else in Settings > People. Each person has their own drinks, targets, NFC tags and notifications, and nobody, the admin included, can see another person's data in the app. Whoever runs the server can still read the database.
 
 - `/app` and `/api/*` require login
 - `/health` and `/s/{token}` stay public

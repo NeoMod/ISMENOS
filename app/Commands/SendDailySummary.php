@@ -15,7 +15,7 @@ class SendDailySummary extends BaseCommand
 
     public function run(array $params)
     {
-        $users = (new UserModel())->findAll();
+        $users = (new UserModel())->where('is_enabled', 1)->findAll();
         $service = new NotificationService();
         $sent = 0;
 

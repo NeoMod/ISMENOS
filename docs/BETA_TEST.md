@@ -20,9 +20,17 @@ Use real deploy where possible. Prefer real phones, real browsers, and pinned pr
 - [ ] First admin bootstrap works from env when DB has no admin.
 - [ ] Existing admin login works after restart.
 - [ ] Repeated failed logins show the "Too many login attempts" page.
-- [ ] `ismenos:reset-admin-password` changes the password and signs out existing sessions.
+- [ ] `ismenos:reset-admin-password` changes the password and signs the admin out everywhere.
 - [ ] `/app` requires session login.
 - [ ] `/api/*` requires session login.
+
+## People
+
+- [ ] Admin adds a second person, who can sign in and starts with default drinks.
+- [ ] Neither person sees the other's drinks, tags, or notifications.
+- [ ] A second person has no People page.
+- [ ] Changing your own password signs out your other devices only.
+- [ ] Turning a person off signs them out and stops their NFC tags; turning them on restores both.
 
 ## Android NFC
 

@@ -3,6 +3,7 @@
 namespace App\Controllers\Api;
 
 use App\Models\UserModel;
+use App\Services\AuthService;
 use DateTimeZone;
 use InvalidArgumentException;
 
@@ -11,7 +12,25 @@ class ProfileController extends BaseApiController
     public function show()
     {
         return $this->handle(function () {
-            return ['profile' => UserModel::publicProfile($this->userContext->currentUser())];
+            $user = $this->userContext->currentUser();
+
+            return [
+                'profile' => UserModel::publicProfile($user),
+                'account' => ['login_name' => $user['login_name'], 'is_admin' => (int) $user['is_admin'] === 1],
+            ];
+        });
+    }
+
+    public function changePassword()
+    {
+        return $this->handle(function () {
+            $payload = $this->jsonInput();
+            (new AuthService())->changeOwnPassword(
+                (string) ($payload['current_password'] ?? ''),
+                (string) ($payload['new_password'] ?? ''),
+            );
+
+            return ['changed' => true];
         });
     }
 

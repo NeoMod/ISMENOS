@@ -15,6 +15,7 @@ class UserModel extends Model
         'login_name',
         'password_hash',
         'is_admin',
+        'is_enabled',
         'timezone',
         'daily_target_ml',
         'preferred_unit',

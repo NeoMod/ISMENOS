@@ -14,13 +14,22 @@ Errors use:
 
 Error codes: `validation_error` (422, bad input such as malformed dates), `not_found` (404, resource missing or not owned by the user), `server_error` (500).
 
-All `/api/*` routes require admin session auth.
+All `/api/*` routes require a signed-in session and return only that user's data. `/api/users` is for the admin; others get `forbidden` (403).
 All `POST`, `PATCH`, and `DELETE` routes require a valid CSRF token.
+
+## Users (admin only)
+
+- `GET /api/users`
+- `POST /api/users`: `login_name` (2 to 64 letters, digits, or `. _ @ -`), `password` (at least 12 characters), optional `display_name`
+- `PATCH /api/users/{id}`: `is_enabled` and/or `password`
+
+User objects contain only `id`, `login_name`, `display_name`, `is_admin`, and `is_enabled`. A new user starts with the default drink types, containers, and quick actions. Turning a user off ends their sessions and stops their NFC tags and summaries; their data is kept. Setting a password signs that user out everywhere. The admin account cannot be changed here.
 
 ## Profile
 
-- `GET /api/me`
+- `GET /api/me`: also returns `account` with `login_name` and `is_admin`
 - `PATCH /api/me`
+- `POST /api/me/password`: `current_password`, `new_password`; signs out the user's other sessions
 - `GET /api/push/config`
 - `GET /api/notification-targets`
 - `POST /api/notification-targets`

@@ -38,7 +38,7 @@ final class QuickActionUpdateTest extends CIUnitTestCase
     private function send(string $method, string $path, array $payload): array
     {
         $result = $this
-            ->withSession(['ismenos_auth_user_id' => 1, 'ismenos_auth_is_admin' => true])
+            ->withSession(\App\Services\AuthService::sessionData((new \App\Models\UserModel())->find(1)))
             ->withHeaders([csrf_header() => csrf_hash()])
             ->withBody(json_encode($payload), 'application/json')
             ->call($method, $path);

@@ -2,6 +2,7 @@
 
 use App\Commands\ResetAdminPassword;
 use App\Models\UserModel;
+use App\Services\AuthService;
 use CodeIgniter\Test\CIUnitTestCase;
 use CodeIgniter\Test\DatabaseTestTrait;
 
@@ -16,10 +17,6 @@ final class ResetAdminPasswordCommandTest extends CIUnitTestCase
     protected $basePath = APPPATH . 'Database';
     protected $seed = '';
 
-    private string $originalSavePath;
-    private string $sessionDir;
-    private string $sessionFile;
-
     protected function setUp(): void
     {
         parent::setUp();
@@ -28,33 +25,17 @@ final class ResetAdminPasswordCommandTest extends CIUnitTestCase
             'password_hash' => password_hash('old-password-123', PASSWORD_DEFAULT),
             'is_admin' => 1,
         ]);
-
-        $config = config('Session');
-        $this->originalSavePath = $config->savePath;
-        $this->sessionDir = sys_get_temp_dir() . '/ismenos-sessions-' . bin2hex(random_bytes(6));
-        mkdir($this->sessionDir);
-        $config->savePath = $this->sessionDir;
-        $this->sessionFile = $this->sessionDir . '/' . $config->cookieName . 'abc123';
-        touch($this->sessionFile);
-        touch($this->sessionDir . '/index.html');
-    }
-
-    protected function tearDown(): void
-    {
-        config('Session')->savePath = $this->originalSavePath;
-        array_map('unlink', glob($this->sessionDir . '/*') ?: []);
-        rmdir($this->sessionDir);
-        parent::tearDown();
     }
 
     public function testResetChangesPasswordAndSignsOutSessions(): void
     {
+        $oldSession = AuthService::sessionData((new UserModel())->find(1));
         $command = new FakeResetAdminPasswordCommand(['new-password-456', 'new-password-456']);
 
         $this->assertSame(EXIT_SUCCESS, $command->run([]));
         $this->assertPasswordIs('new-password-456');
-        $this->assertFileDoesNotExist($this->sessionFile);
-        $this->assertFileExists($this->sessionDir . '/index.html');
+        session()->set($oldSession);
+        $this->assertNull((new AuthService())->currentUser());
     }
 
     public function testMismatchShortPasswordAndArgumentChangeNothing(): void
@@ -64,7 +45,6 @@ final class ResetAdminPasswordCommandTest extends CIUnitTestCase
         $this->assertSame(EXIT_ERROR, (new FakeResetAdminPasswordCommand([]))->run(['new-password-456']));
 
         $this->assertPasswordIs('old-password-123');
-        $this->assertFileExists($this->sessionFile);
     }
 
     public function testMissingAdminIsReported(): void

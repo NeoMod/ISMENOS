@@ -13,4 +13,4 @@ Ideas under consideration, in no fixed order. Nothing here is a commitment.
 - Reminder rules in addition to `daily_summary`.
 - Better notification management and delivery diagnostics.
 - Accessibility review and responsive refinements.
-- Multi-user support with user isolation.
+- Optional self-registration with admin approval.

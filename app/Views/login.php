@@ -32,7 +32,7 @@
 <body>
 <main>
     <h1>ISMENOS</h1>
-    <p>Admin login required.</p>
+    <p>Sign in to track your water.</p>
 
     <?php if (! empty($error)): ?>
         <div class="error"><?= esc($error) ?></div>

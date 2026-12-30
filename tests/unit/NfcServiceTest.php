@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\NfcTagModel;
+use App\Models\UserModel;
 use App\Services\IntakeService;
 use App\Services\NfcService;
 use CodeIgniter\Test\CIUnitTestCase;
@@ -226,6 +227,7 @@ final class NfcServiceTest extends CIUnitTestCase
         return new NfcService(
             new InMemoryNfcTagModel($tags),
             $intakeService ?? new TrackingFakeIntakeService(),
+            new EnabledUserModel(),
         );
     }
 
@@ -250,6 +252,23 @@ final class NfcServiceTest extends CIUnitTestCase
             'is_enabled' => 1,
             'last_scanned_at' => null,
         ];
+    }
+}
+
+final class EnabledUserModel extends UserModel
+{
+    public function __construct()
+    {
+    }
+
+    public function where($key, $value = null, ?bool $escape = null)
+    {
+        return $this;
+    }
+
+    public function find($id = null)
+    {
+        return ['id' => $id, 'is_enabled' => 1];
     }
 }
 

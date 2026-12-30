@@ -13,7 +13,7 @@ class ResetAdminPassword extends BaseCommand
 {
     protected $group = 'Ismenos';
     protected $name = 'ismenos:reset-admin-password';
-    protected $description = 'Set a new admin password and sign out all sessions. Reads the password from a prompt or stdin.';
+    protected $description = 'Set a new admin password and sign the admin out everywhere. Reads the password from a prompt or stdin.';
     protected $usage = 'ismenos:reset-admin-password';
 
     public function run(array $params)
@@ -34,7 +34,7 @@ class ResetAdminPassword extends BaseCommand
             return $this->failure($exception->getMessage());
         }
 
-        $this->write(sprintf('Password updated for "%s". All sessions signed out.', $loginName), 'green');
+        $this->write(sprintf('Password updated for "%s". Signed out everywhere.', $loginName), 'green');
 
         return EXIT_SUCCESS;
     }

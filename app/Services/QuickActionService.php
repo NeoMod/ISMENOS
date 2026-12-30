@@ -6,6 +6,7 @@ class QuickActionService
 {
     public function normalizePayload(int $userId, array $payload, bool $create): array
     {
+        OwnedReferences::assertOwned($userId, $payload);
         $payload['user_id'] = $userId;
 
         if (array_key_exists('volume_ml', $payload) && $payload['volume_ml'] !== null) {

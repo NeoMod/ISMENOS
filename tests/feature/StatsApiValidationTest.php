@@ -79,9 +79,6 @@ final class StatsApiValidationTest extends CIUnitTestCase
 
     private function authSession(): array
     {
-        return [
-            'ismenos_auth_user_id' => 1,
-            'ismenos_auth_is_admin' => true,
-        ];
+        return \App\Services\AuthService::sessionData((new \App\Models\UserModel())->find(1));
     }
 }
