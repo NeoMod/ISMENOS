@@ -27,6 +27,9 @@ jobs:
       - name: Frontend typecheck
         run: docker run --rm -w /var/www/html/frontend ismenos:ci npm run typecheck
 
+      - name: Browser tests
+        run: docker run --rm -w /var/www/html/frontend ismenos:ci bash -c 'npx playwright install --with-deps chromium && npm run test:smoke'
+
   publish:
     needs: test
     if: github.event_name == 'push'
