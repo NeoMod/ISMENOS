@@ -601,6 +601,35 @@ test('dark mode keeps text readable on every screen', async ({ page }) => {
   }
 });
 
+test('day/night button saves the choice at once and goes back when saving fails', async ({ page }) => {
+  let theme = 'light';
+  let fail = false;
+  const sent: unknown[] = [];
+  await page.route('**/api/me', async (route) => {
+    if (route.request().method() === 'PATCH') {
+      if (fail) return fulfillJson(route, apiError(500, 'server_error', 'Broken.'));
+      sent.push(route.request().postDataJSON());
+      theme = route.request().postDataJSON().theme;
+    }
+    const me = defaultApiResponse('GET', '/api/me').body as { data: { profile: object } };
+    return fulfillJson(route, apiOk({ ...me.data, profile: { ...me.data.profile, theme } }));
+  });
+  await page.goto('/#/settings/profile');
+  await page.getByLabel('Name', { exact: true }).fill('Unsaved name');
+  await page.getByRole('button', { name: 'Switch to dark mode' }).click();
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  await expect(page.getByRole('button', { name: 'Switch to light mode' })).toBeEnabled();
+  await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Unsaved name');
+  expect(sent).toEqual([{ theme: 'dark' }]);
+
+  await page.reload();
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  fail = true;
+  await page.getByRole('button', { name: 'Switch to light mode' }).click();
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(page.locator('html')).toHaveClass(/dark/);
+});
+
 test('mobile stats keeps bottom nav visible', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');

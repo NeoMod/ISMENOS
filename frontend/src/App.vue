@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, watchEffect, type Component } from 'vue';
 import { BarChart3, History, Home, Moon, Settings, Sun, UserRound } from 'lucide-vue-next';
+import { api } from './api';
 import { goTo, route, type Tab } from './nav';
 import { loadNotificationSettings } from './notifications';
 import { loadPushState } from './push';
-import { customOpen, dismissToast, error, isDark, loadAll, loading, profile, systemDark, toasts } from './store';
+import { customOpen, dismissToast, error, isDark, isSaving, loadAll, loading, profile, runMutation, systemDark, toasts } from './store';
 import CustomIntakeDialog from './components/CustomIntakeDialog.vue';
 import PhoneNav from './components/PhoneNav.vue';
 import ToastStack from './components/ToastStack.vue';
@@ -26,6 +27,17 @@ const systemDarkQuery = window.matchMedia('(prefers-color-scheme: dark)');
 
 function syncSystemDark() {
   systemDark.value = systemDarkQuery.matches;
+}
+
+async function toggleTheme() {
+  const previous = profile.value.theme;
+  const theme = isDark.value ? 'light' : 'dark';
+  profile.value.theme = theme;
+
+  // Only the theme is sent and kept: the profile form may hold edits that are not saved yet.
+  if (!await runMutation('save-theme', async () => { await api.updateMe({ theme }); })) {
+    profile.value.theme = previous;
+  }
 }
 
 // Set on <html> because Tailwind's dark: utilities only match descendants of .dark.
@@ -85,7 +97,8 @@ onBeforeUnmount(() => {
             type="button"
             :title="isDark ? 'Switch to light mode' : 'Switch to dark mode'"
             :aria-label="isDark ? 'Switch to light mode' : 'Switch to dark mode'"
-            @click="profile.theme = isDark ? 'light' : 'dark'"
+            :disabled="loading || isSaving"
+            @click="toggleTheme"
           >
             <Transition name="theme" mode="out-in">
               <Moon v-if="isDark" class="h-6 w-6 fill-current" aria-hidden="true" />
