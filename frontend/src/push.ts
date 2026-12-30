@@ -9,7 +9,6 @@ export const pushSubscriptions = ref<PushSubscriptionItem[]>([]);
 export const pushDeviceSubscription = ref<PushSubscription | null>(null);
 export const pushLoading = ref(false);
 export const pushError = ref('');
-export const pushNotice = ref('');
 export const pushSupported = ref(false);
 export const pushPermission = ref<PushPermissionState>('unsupported');
 export const pushConfigured = computed(() => Boolean(pushConfig.value?.enabled && pushConfig.value.public_key));
@@ -153,7 +152,6 @@ export async function loadPushState() {
   updatePushSupportState();
   pushLoading.value = true;
   pushError.value = '';
-  pushNotice.value = '';
 
   try {
     await syncCurrentDeviceSubscription();
@@ -176,7 +174,6 @@ export async function loadPushState() {
 export async function subscribeToPush() {
   pushLoading.value = true;
   pushError.value = '';
-  pushNotice.value = '';
 
   try {
     updatePushSupportState();
@@ -228,11 +225,9 @@ export async function subscribeToPush() {
     await api.createPushSubscription(payload);
     pushDeviceSubscription.value = browserSubscription;
     await loadPushState();
-    pushNotice.value = 'Push notifications enabled.';
-    showToast('success', pushNotice.value);
+    showToast('success', 'Push notifications enabled.');
   } catch (caught) {
-    pushError.value = errorMessage(caught, 'Push subscription failed.');
-    showToast('error', pushError.value);
+    showToast('error', errorMessage(caught, 'Push subscription failed.'));
   } finally {
     pushLoading.value = false;
   }
@@ -241,7 +236,6 @@ export async function subscribeToPush() {
 export async function unsubscribeFromPush() {
   pushLoading.value = true;
   pushError.value = '';
-  pushNotice.value = '';
 
   try {
     updatePushSupportState();
@@ -270,11 +264,9 @@ export async function unsubscribeFromPush() {
 
     pushDeviceSubscription.value = null;
     await loadPushState();
-    pushNotice.value = 'Push notifications disabled on this device.';
-    showToast('success', pushNotice.value);
+    showToast('success', 'Push notifications disabled on this device.');
   } catch (caught) {
-    pushError.value = errorMessage(caught, 'Push unsubscribe failed.');
-    showToast('error', pushError.value);
+    showToast('error', errorMessage(caught, 'Push unsubscribe failed.'));
   } finally {
     pushLoading.value = false;
   }
@@ -283,7 +275,6 @@ export async function unsubscribeFromPush() {
 export async function removeAllPushSubscriptions() {
   pushLoading.value = true;
   pushError.value = '';
-  pushNotice.value = '';
 
   try {
     updatePushSupportState();
@@ -298,11 +289,9 @@ export async function removeAllPushSubscriptions() {
     await api.deleteAllPushSubscriptions();
     pushDeviceSubscription.value = null;
     await loadPushState();
-    pushNotice.value = 'All push subscriptions removed.';
-    showToast('success', pushNotice.value);
+    showToast('success', 'All push subscriptions removed.');
   } catch (caught) {
-    pushError.value = errorMessage(caught, 'Push cleanup failed.');
-    showToast('error', pushError.value);
+    showToast('error', errorMessage(caught, 'Push cleanup failed.'));
   } finally {
     pushLoading.value = false;
   }

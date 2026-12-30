@@ -5,6 +5,8 @@ export type Profile = {
   daily_target_ml: number;
   preferred_unit: 'ml' | 'oz';
   theme: 'light' | 'dark' | 'system';
+  quiet_start?: string | null;
+  quiet_end?: string | null;
 };
 
 export type Account = { login_name: string; is_admin: boolean };

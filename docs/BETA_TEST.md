@@ -63,6 +63,8 @@ Use real deploy where possible. Prefer real phones, real browsers, and pinned pr
 - [ ] Send test reaches a subscribed phone and an Apprise target.
 - [ ] A rule with no subscribed device says so and links to device setup.
 - [ ] A reminder arrives when behind pace, and not shortly after logging a drink or outside its hours.
+- [ ] A reminder from 22:00 to 06:00 still arrives after midnight, and none arrives during quiet hours.
+- [ ] On a phone, a long swipe left deletes a row in Settings; a short one does not, and Custom stays.
 - [ ] A turned-off rule does not send.
 - [ ] `php spark ismenos:test-push` sends test browser notification.
 - [ ] Optional Apprise target sends when enabled.

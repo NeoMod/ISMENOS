@@ -91,12 +91,13 @@ Apprise and browser push are separate transports.
 - `PUSH_NOTIFICATIONS_ENABLED=true` plus VAPID keys enables browser push subscriptions in Settings
 - Settings manages push subscriptions, Apprise targets, reminders, and daily summaries
 - Settings are grouped into Profile, Drinks, NFC, and Notifications
-- Deleting in Settings needs a press and hold; releasing early cancels
+- Deleting in Settings needs a press and hold with a mouse or keyboard, or a long swipe left on a touch screen; releasing early cancels
 - Quick actions can be Direct or Container-based
 - Direct Quick Actions log fixed `ml`
 - Container Quick Actions log saved container capacity
 - Quick Action form uses one source of truth at a time, not both volume and container together
-- Reminders arrive only when you are behind an even pace towards your target and have not logged a drink for the chosen time, and only between the hours you set
+- Reminders arrive only when you are behind an even pace towards your target and have not logged a drink for the chosen time, and only between the hours you set, which may run past midnight for night shifts
+- Quiet hours hold back every reminder; daily summaries still arrive at their own time
 - Reminders and daily summaries can deliver through Browser Push or an Apprise target
 - Each one has a Send test button and shows why it cannot be delivered
 - Browser Push rules require at least one subscribed device on the account

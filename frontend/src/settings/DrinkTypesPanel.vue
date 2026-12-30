@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { BarChart3, CupSoda, Droplet, Save, Trash2 } from 'lucide-vue-next';
+import { BarChart3, CupSoda, Droplet, Pencil, Save, Trash2 } from 'lucide-vue-next';
 import { api, toApiError, type DrinkType } from '../api';
 import { focusField } from '../dom';
 import { hydrationBadgeClass, hydrationFactorLabel, hydrationFactorValue } from '../format';
@@ -8,6 +8,8 @@ import { clearFieldError, clearFieldErrors, errorDetail, flagValue, parseOptiona
 import { drinkIcon } from '../icons';
 import { customDrinkTypeId, defaultDrinkTypeId, drinkTypes, drinkTypesMissing, isPending, isSaving, runMutation } from '../store';
 import SettingsCard from './SettingsCard.vue';
+import FillButton from '../components/FillButton.vue';
+import SwipeRow from '../components/SwipeRow.vue';
 import HoldButton from '../components/HoldButton.vue';
 
 const drinkTypeErrors = ref<FieldErrors>({});
@@ -153,8 +155,7 @@ resetDrinkTypeForm();
 </script>
 
 <template>
-  <SettingsCard title="Drink types" description="What you drink and how much it hydrates.">
-    <div class="mt-3 space-y-3">
+  <SettingsCard title="Drink types" description="What you drink and how much it hydrates." split>
       <form class="space-y-3" @submit.prevent="saveDrinkType">
         <label class="block">
           <span class="mb-1 block text-sm font-semibold text-slate-600 dark:text-slate-300">Name</span>
@@ -179,10 +180,12 @@ resetDrinkTypeForm();
           <button class="tap rounded-lg border border-slate-300 px-4 py-3 font-bold dark:border-slate-700" type="button" :disabled="isSaving" @click="resetDrinkTypeForm">Cancel</button>
         </div>
       </form>
+      <div class="space-y-2">
+      <p class="touch-only text-xs font-semibold text-slate-500 dark:text-slate-400">Swipe a row left to delete it.</p>
       <div v-if="drinkTypesMissing" class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100">
         No drink types found. Recommended defaults: Water 1.0, Tea 0.9, Coffee 0.8, Sports drink 1.0.
       </div>
-      <div v-for="drink in drinkTypes" :key="drink.id" class="rounded-2xl border border-slate-200 bg-gradient-to-r from-white to-slate-50 px-3 py-3 shadow-sm transition dark:border-slate-700 dark:from-slate-900 dark:to-slate-800">
+      <SwipeRow v-for="drink in drinkTypes" :key="drink.id" :remove="() => deleteDrinkType(drink)" :disabled="isSaving">
         <div class="flex items-start justify-between gap-3">
           <div class="min-w-0 flex-1">
             <span class="flex items-center gap-2 font-bold">
@@ -206,11 +209,11 @@ resetDrinkTypeForm();
             </div>
           </div>
           <div class="flex shrink-0 items-center gap-2">
-            <button class="tap inline-flex min-w-[84px] items-center justify-center rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold transition hover:border-slate-400 dark:border-slate-700" type="button" :disabled="isSaving" @click="editDrinkType(drink)">Edit</button>
-            <HoldButton class="tap inline-flex min-w-[84px] items-center justify-center gap-2 rounded-xl border border-rose-300 px-3 py-2 text-sm font-bold text-rose-700 transition hover:border-rose-400 dark:border-rose-800 dark:text-rose-300" :disabled="isSaving" @confirm="deleteDrinkType(drink)" :label="`Delete ${drink.name}`"><Trash2 class="h-4 w-4" /> Delete</HoldButton>
+            <FillButton :label="`Edit ${drink.name}`" tip="Edit" :disabled="isSaving" @click="editDrinkType(drink)"><Pencil class="h-5 w-5" aria-hidden="true" /></FillButton>
+            <HoldButton icon class="mouse-only" :label="`Delete ${drink.name}`" :disabled="isSaving" @confirm="deleteDrinkType(drink)"><Trash2 class="h-5 w-5" aria-hidden="true" /></HoldButton>
           </div>
         </div>
-      </div>
+      </SwipeRow>
     </div>
   </SettingsCard>
 </template>

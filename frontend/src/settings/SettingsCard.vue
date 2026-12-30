@@ -1,5 +1,6 @@
 <script setup lang="ts">
-defineProps<{ title: string; description: string }>();
+/** `split`: the card's two children (form and list) sit side by side when there is room. */
+defineProps<{ title: string; description: string; split?: boolean }>();
 </script>
 
 <template>
@@ -11,6 +12,7 @@ defineProps<{ title: string; description: string }>();
       </div>
       <slot name="actions" />
     </header>
-    <slot />
+    <div v-if="split" class="space-y-6 xl:grid xl:grid-cols-2 xl:items-start xl:gap-8 xl:space-y-0"><slot /></div>
+    <slot v-else />
   </section>
 </template>

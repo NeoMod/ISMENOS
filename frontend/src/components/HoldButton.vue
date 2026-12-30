@@ -4,7 +4,7 @@ import { showToast } from '../store';
 
 const HOLD_MS = 900;
 
-const props = defineProps<{ label: string; disabled?: boolean }>();
+const props = defineProps<{ label: string; disabled?: boolean; icon?: boolean; tip?: string }>();
 const emit = defineEmits<{ confirm: [] }>();
 const holding = ref(false);
 let timer = 0;
@@ -24,7 +24,7 @@ function start() {
 function release() {
   if (holding.value) {
     cancel();
-    showToast('info', `Keep holding to confirm: ${props.label}.`, 2500);
+    showToast('warning', `Keep holding to confirm: ${props.label}.`, 2500);
   }
 }
 
@@ -45,11 +45,13 @@ onBeforeUnmount(cancel);
 
 <template>
   <button
-    class="relative select-none overflow-hidden"
+    :class="icon ? 'fill-btn fill-btn-danger select-none touch-manipulation' : 'relative select-none overflow-hidden'"
+    :data-holding="holding"
+    :style="{ '--hold': `${HOLD_MS}ms` }"
     type="button"
     :aria-label="label"
     :disabled="disabled"
-    title="Hold to confirm"
+    :title="icon ? undefined : 'Hold to confirm'"
     @pointerdown="$event.button === 0 && start()"
     @pointerup="release"
     @pointerleave="cancel"
@@ -60,6 +62,12 @@ onBeforeUnmount(cancel);
     @contextmenu.prevent
     @click="assistiveClick"
   >
+    <template v-if="icon">
+      <span class="fill-clip" aria-hidden="true"><span class="fill" /></span>
+      <span class="relative"><slot /></span>
+      <span class="tip" aria-hidden="true">{{ tip ?? 'Hold to delete' }}</span>
+    </template>
+    <template v-else>
     <span
       class="absolute inset-0 origin-left bg-rose-500/30 transition-transform"
       :class="holding ? 'scale-x-100 ease-linear' : 'scale-x-0 ease-out'"
@@ -67,5 +75,6 @@ onBeforeUnmount(cancel);
       aria-hidden="true"
     />
     <span class="relative inline-flex items-center justify-center gap-2"><slot /></span>
+    </template>
   </button>
 </template>

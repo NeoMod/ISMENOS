@@ -1,21 +1,25 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
-import { AlarmClock, ClipboardList, Pencil, Save, Send, Trash2 } from 'lucide-vue-next';
+import { computed, nextTick, onMounted, ref } from 'vue';
+import { AlarmClock, ClipboardList, Pencil, Repeat, Save, Send, Trash2 } from 'lucide-vue-next';
 import { api, toApiError, type NotificationRule } from '../api';
-import { focusField } from '../dom';
 import { formatSentAt } from '../format';
 import { errorDetail } from '../forms';
 import { goTo } from '../nav';
 import { enabledNotificationTargets, loadNotificationSettings, notificationRules, notificationTargets } from '../notifications';
-import { isPending, isSaving, runMutation, showToast } from '../store';
+import { isPending, isSaving, profile, runMutation, showToast } from '../store';
 import HoldButton from '../components/HoldButton.vue';
-import SegmentedControl from '../components/SegmentedControl.vue';
+import AccordionField from '../components/AccordionField.vue';
+import CarouselSelect from '../components/CarouselSelect.vue';
+import FillButton from '../components/FillButton.vue';
+import SwipeRow from '../components/SwipeRow.vue';
+import TimeField from '../components/TimeField.vue';
+import TimezoneField from '../components/TimezoneField.vue';
 import ToggleSwitch from '../components/ToggleSwitch.vue';
 import SettingsCard from './SettingsCard.vue';
 
 const KINDS = [
-  { value: 'behind_goal' as const, label: 'Reminders' },
-  { value: 'daily_summary' as const, label: 'Daily summary' },
+  { value: 'behind_goal' as const, label: 'Reminders', hint: 'Only when you fall behind and have not logged a drink for a while.', icon: AlarmClock },
+  { value: 'daily_summary' as const, label: 'Daily summary', hint: 'Your total for the day, once, at the time you choose.', icon: ClipboardList },
 ];
 const INTERVALS = [30, 60, 90, 120, 180, 240];
 const PROBLEMS: Record<string, string> = {
@@ -38,12 +42,30 @@ const emptyForm = () => ({
 
 const form = ref(emptyForm());
 const formError = ref('');
-const timeInput = ref<HTMLInputElement | null>(null);
+type Field = 'start' | 'end' | 'interval' | 'timezone';
+const openField = ref<Field | ''>('');
+const formElement = ref<HTMLFormElement | null>(null);
 const isReminder = computed(() => form.value.type === 'behind_goal');
 const intervals = computed(() => [...new Set([...INTERVALS, form.value.interval_minutes])].sort((left, right) => left - right));
 
 // Devices and targets change on the neighbouring pages, and both decide whether a rule can be delivered.
 onMounted(loadNotificationSettings);
+
+function toggleField(field: Field) {
+  openField.value = openField.value === field ? '' : field;
+}
+
+/** Minutes from one clock time to another, going past midnight when needed. */
+function minutesBetween(from: string, to: string) {
+  const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
+  return (minutes(to) - minutes(from) + 1440) % 1440;
+}
+
+function silencedByQuietHours(rule: NotificationRule) {
+  const { quiet_start: start, quiet_end: end } = profile.value;
+  return rule.type === 'behind_goal' && Boolean(start && end && rule.end_time)
+    && minutesBetween(start!, rule.send_time) + minutesBetween(rule.send_time, rule.end_time!) < minutesBetween(start!, end!);
+}
 
 function intervalLabel(minutes: number) {
   if (minutes % 60 !== 0) return minutes < 60 ? `${minutes} minutes` : `${minutes / 60} hours`;
@@ -57,7 +79,7 @@ function kindLabel(rule: NotificationRule) {
 function scheduleLabel(rule: NotificationRule) {
   const start = rule.send_time.slice(0, 5);
   return rule.type === 'behind_goal'
-    ? `At most every ${intervalLabel(rule.interval_minutes ?? 120)}, ${start} to ${rule.end_time?.slice(0, 5)}`
+    ? `At most every ${intervalLabel(rule.interval_minutes ?? 120)}, ${start} to ${rule.end_time?.slice(0, 5)}${rule.end_time! < rule.send_time ? ' the next day' : ''}`
     : `Every day at ${start}`;
 }
 
@@ -79,6 +101,7 @@ function selectKind(type: NotificationRule['type']) {
 function reset() {
   form.value = emptyForm();
   formError.value = '';
+  openField.value = '';
 }
 
 function edit(rule: NotificationRule) {
@@ -92,13 +115,17 @@ function edit(rule: NotificationRule) {
     timezone: rule.timezone ?? '',
   };
   formError.value = '';
-  focusField(timeInput);
+  openField.value = '';
+  nextTick(() => {
+    formElement.value?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    formElement.value?.querySelector<HTMLElement>('[aria-expanded]')?.focus({ preventScroll: true });
+  });
 }
 
 function explain(caught: unknown): boolean {
   if (toApiError(caught).kind !== 'validation') return false;
   const detail = errorDetail(caught);
-  if (detail.includes('end_time')) formError.value = 'The end time must be after the start time.';
+  if (detail.includes('end_time')) formError.value = 'Choose two different times.';
   else if (detail.includes('send_time')) formError.value = 'Enter a valid time.';
   else if (detail.includes('timezone')) formError.value = 'Enter a valid timezone, for example Europe/Rome, or leave it blank.';
   else if (detail.includes('target_id')) formError.value = 'That Apprise target is turned off. Choose another one.';
@@ -107,8 +134,8 @@ function explain(caught: unknown): boolean {
 
 async function save() {
   formError.value = '';
-  if (isReminder.value && form.value.end_time <= form.value.send_time) {
-    formError.value = 'The end time must be after the start time.';
+  if (isReminder.value && form.value.end_time === form.value.send_time) {
+    formError.value = 'Choose two different times.';
     return;
   }
 
@@ -136,7 +163,7 @@ async function toggle(rule: NotificationRule) {
 async function sendTest(rule: NotificationRule) {
   await runMutation(`test-rule-${rule.id}`, async () => {
     const { problem } = await api.testNotificationRule(rule.id);
-    showToast(problem ? 'error' : 'success', problem ? PROBLEMS[problem] : `Test sent to ${destinationLabel(rule)}.`);
+    showToast(problem === 'delivery_failed' ? 'error' : problem ? 'warning' : 'success', problem ? PROBLEMS[problem] : `Test sent to ${destinationLabel(rule)}.`);
   });
 }
 
@@ -151,9 +178,46 @@ async function remove(rule: NotificationRule) {
 </script>
 
 <template>
-  <SettingsCard title="Schedule" description="Reminders come only when you fall behind your target and have not logged a drink for a while.">
-    <ul v-if="notificationRules.length" class="mb-6 space-y-2">
-      <li v-for="rule in notificationRules" :key="rule.id" class="rounded-xl bg-slate-50 px-3 py-3 dark:bg-slate-800">
+  <SettingsCard title="Schedule" description="Reminders and summaries, each with its own time and destination." split>
+    <form ref="formElement" class="space-y-3" @submit.prevent="save">
+      <h3 class="font-extrabold">{{ form.id ? 'Edit notification' : 'Add a notification' }}</h3>
+      <CarouselSelect :model-value="form.type" :options="KINDS" :disabled="isSaving" label="Notification type" @update:model-value="selectKind($event)" />
+      <TimeField v-model="form.send_time" :label="isReminder ? 'From' : 'Send at'" :open="openField === 'start'" :disabled="isSaving" @toggle="toggleField('start')" />
+      <template v-if="isReminder">
+        <TimeField v-model="form.end_time" label="Until" :open="openField === 'end'" :disabled="isSaving" @toggle="toggleField('end')" />
+        <AccordionField label="At most every" :value="intervalLabel(form.interval_minutes)" :icon="Repeat" :open="openField === 'interval'" :disabled="isSaving" @toggle="toggleField('interval')">
+          <div class="grid grid-cols-3 gap-1">
+            <button v-for="minutes in intervals" :key="minutes" class="chip" type="button" :aria-pressed="minutes === form.interval_minutes" @click="form.interval_minutes = minutes">{{ intervalLabel(minutes) }}</button>
+          </div>
+        </AccordionField>
+        <p class="text-sm font-medium text-slate-500 dark:text-slate-400">
+          Your target is spread evenly between these times.
+          <template v-if="form.end_time < form.send_time">This runs past midnight, so only drinks since {{ form.send_time }} count.</template>
+        </p>
+      </template>
+      <TimezoneField v-model="form.timezone" :inherited="profile.timezone" :open="openField === 'timezone'" :disabled="isSaving" @toggle="toggleField('timezone')" />
+      <label class="block">
+        <span class="mb-1 block text-sm font-semibold text-slate-600 dark:text-slate-300">Send to</span>
+        <select v-model="form.target_id" class="tap w-full rounded-lg border border-slate-300 bg-white px-3 dark:border-slate-700 dark:bg-slate-950" :disabled="isSaving">
+          <option :value="null">My devices (browser)</option>
+          <option v-for="target in enabledNotificationTargets" :key="target.id" :value="target.id">{{ target.label }} (Apprise)</option>
+        </select>
+      </label>
+      <p v-if="formError" class="text-sm font-medium text-rose-700 dark:text-rose-300" role="alert">{{ formError }}</p>
+      <div class="flex gap-3">
+        <button class="tap flex flex-1 items-center justify-center gap-2 rounded-lg bg-water px-4 font-bold text-white disabled:opacity-50" type="submit" :disabled="isSaving">
+          <Save class="h-5 w-5" aria-hidden="true" />
+          {{ isPending('save-rule') ? 'Saving…' : form.id ? 'Save' : 'Add notification' }}
+        </button>
+        <button v-if="form.id" class="tap rounded-lg border border-slate-300 px-4 font-bold dark:border-slate-700" type="button" :disabled="isSaving" @click="reset">Cancel</button>
+      </div>
+    </form>
+
+    <div class="space-y-2">
+      <h3 class="font-extrabold">Your notifications</h3>
+      <p v-if="!notificationRules.length" class="rounded-xl bg-slate-50 px-3 py-4 text-sm font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400">None yet.</p>
+      <p v-else class="touch-only text-xs font-semibold text-slate-500 dark:text-slate-400">Swipe a row left to delete it.</p>
+      <SwipeRow v-for="rule in notificationRules" :key="rule.id" :remove="() => remove(rule)" :disabled="isSaving">
         <div class="flex items-start justify-between gap-3">
           <div class="flex min-w-0 gap-3 transition" :class="{ 'opacity-50 grayscale': !rule.enabled }">
             <component :is="rule.type === 'behind_goal' ? AlarmClock : ClipboardList" class="mt-0.5 h-6 w-6 shrink-0 text-water" aria-hidden="true" />
@@ -170,57 +234,13 @@ async function remove(rule: NotificationRule) {
           {{ rule.problem ? PROBLEMS[rule.problem] : `Delivery failed ${formatSentAt(rule.last_failed_at)}. Trying again every 15 minutes.` }}
           <button v-if="rule.problem === 'no_devices'" class="text-sm font-bold underline" type="button" @click="goTo('settings', 'notifications/devices')">Set up this device</button>
         </p>
-        <div class="mt-3 flex flex-wrap gap-2">
-          <button class="tap flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-sm font-bold dark:border-slate-700" type="button" :disabled="isSaving" @click="sendTest(rule)"><Send class="h-4 w-4" aria-hidden="true" /> {{ isPending(`test-rule-${rule.id}`) ? 'Sending…' : 'Send test' }}</button>
-          <button class="tap flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-sm font-bold dark:border-slate-700" type="button" :disabled="isSaving" @click="edit(rule)"><Pencil class="h-4 w-4" aria-hidden="true" /> Edit</button>
-          <HoldButton class="tap flex items-center gap-2 rounded-lg border border-rose-300 px-3 py-2 text-sm font-bold text-rose-700 dark:border-rose-800 dark:text-rose-300" :disabled="isSaving" :label="`Delete ${kindLabel(rule)} to ${destinationLabel(rule)}`" @confirm="remove(rule)"><Trash2 class="h-4 w-4" /> Delete</HoldButton>
+        <p v-if="rule.enabled && silencedByQuietHours(rule)" class="mt-2 text-sm font-semibold text-amber-800 dark:text-amber-200">Your quiet hours cover this whole time, so nothing is sent.</p>
+        <div class="mt-2 flex justify-end gap-2">
+          <FillButton :label="`Send test: ${kindLabel(rule)} to ${destinationLabel(rule)}`" :tip="isPending(`test-rule-${rule.id}`) ? 'Sending…' : 'Send test'" :disabled="isSaving" @click="sendTest(rule)"><Send class="h-5 w-5" aria-hidden="true" /></FillButton>
+          <FillButton :label="`Edit ${kindLabel(rule)} to ${destinationLabel(rule)}`" tip="Edit" :disabled="isSaving" @click="edit(rule)"><Pencil class="h-5 w-5" aria-hidden="true" /></FillButton>
+          <HoldButton icon class="mouse-only" :label="`Delete ${kindLabel(rule)} to ${destinationLabel(rule)}`" :disabled="isSaving" @confirm="remove(rule)"><Trash2 class="h-5 w-5" aria-hidden="true" /></HoldButton>
         </div>
-      </li>
-    </ul>
-
-    <form class="space-y-3" @submit.prevent="save">
-      <h3 class="font-extrabold">{{ form.id ? 'Edit notification' : 'Add a notification' }}</h3>
-      <SegmentedControl :model-value="form.type" :options="KINDS" :disabled="isSaving" label="Notification type" @update:model-value="selectKind($event)" />
-      <div class="grid gap-3" :class="isReminder ? 'grid-cols-2 sm:grid-cols-3' : ''">
-        <label class="block">
-          <span class="mb-1 block text-sm font-semibold text-slate-600 dark:text-slate-300">{{ isReminder ? 'From' : 'Send at' }}</span>
-          <input ref="timeInput" v-model="form.send_time" class="tap w-full rounded-lg border border-slate-300 bg-white px-3 dark:border-slate-700 dark:bg-slate-950" type="time" required :disabled="isSaving">
-        </label>
-        <template v-if="isReminder">
-          <label class="block">
-            <span class="mb-1 block text-sm font-semibold text-slate-600 dark:text-slate-300">Until</span>
-            <input v-model="form.end_time" class="tap w-full rounded-lg border border-slate-300 bg-white px-3 dark:border-slate-700 dark:bg-slate-950" type="time" required :disabled="isSaving">
-          </label>
-          <label class="col-span-2 block sm:col-span-1">
-            <span class="mb-1 block text-sm font-semibold text-slate-600 dark:text-slate-300">At most every</span>
-            <select v-model="form.interval_minutes" class="tap w-full rounded-lg border border-slate-300 bg-white px-3 dark:border-slate-700 dark:bg-slate-950" :disabled="isSaving">
-              <option v-for="minutes in intervals" :key="minutes" :value="minutes">{{ intervalLabel(minutes) }}</option>
-            </select>
-          </label>
-        </template>
-      </div>
-      <p v-if="isReminder" class="text-sm font-medium text-slate-500 dark:text-slate-400">Your target is spread evenly between these times. Outside them it stays quiet.</p>
-      <div class="grid gap-3 sm:grid-cols-2">
-        <label class="block">
-          <span class="mb-1 block text-sm font-semibold text-slate-600 dark:text-slate-300">Send to</span>
-          <select v-model="form.target_id" class="tap w-full rounded-lg border border-slate-300 bg-white px-3 dark:border-slate-700 dark:bg-slate-950" :disabled="isSaving">
-            <option :value="null">My devices (browser)</option>
-            <option v-for="target in enabledNotificationTargets" :key="target.id" :value="target.id">{{ target.label }} (Apprise)</option>
-          </select>
-        </label>
-        <label class="block">
-          <span class="mb-1 block text-sm font-semibold text-slate-600 dark:text-slate-300">Timezone (optional)</span>
-          <input v-model="form.timezone" class="tap w-full rounded-lg border border-slate-300 bg-white px-3 dark:border-slate-700 dark:bg-slate-950" type="text" placeholder="Same as your profile" :disabled="isSaving">
-        </label>
-      </div>
-      <p v-if="formError" class="text-sm font-medium text-rose-700 dark:text-rose-300" role="alert">{{ formError }}</p>
-      <div class="flex gap-3">
-        <button class="tap flex flex-1 items-center justify-center gap-2 rounded-lg bg-water px-4 font-bold text-white disabled:opacity-50" type="submit" :disabled="isSaving">
-          <Save class="h-5 w-5" aria-hidden="true" />
-          {{ isPending('save-rule') ? 'Saving…' : form.id ? 'Save' : 'Add notification' }}
-        </button>
-        <button v-if="form.id" class="tap rounded-lg border border-slate-300 px-4 font-bold dark:border-slate-700" type="button" :disabled="isSaving" @click="reset">Cancel</button>
-      </div>
-    </form>
+      </SwipeRow>
+    </div>
   </SettingsCard>
 </template>

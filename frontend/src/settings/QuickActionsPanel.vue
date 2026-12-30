@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { Save, Trash2 } from 'lucide-vue-next';
+import { Pencil, Save, Trash2 } from 'lucide-vue-next';
 import { api, toApiError, type NfcTag, type QuickAction } from '../api';
 import { focusField } from '../dom';
 import { hydrationFactorLabel, hydrationFactorValue } from '../format';
@@ -9,6 +9,8 @@ import { quickIcon } from '../icons';
 import { defaultDrinkTypeId, drinkTypes, drinkTypesMissing, effectiveVolumeLabel, enabledContainers, fallbackDrinkType, findContainer, findDrinkType, findQuickAction, isBuiltInCustomQuickAction, isPending, isSaving, nfcTags, quickActions, quickActionsSorted, quickActionSubtitle, refreshStats, runMutation, showToast } from '../store';
 import SettingsCard from './SettingsCard.vue';
 import SegmentedControl from '../components/SegmentedControl.vue';
+import FillButton from '../components/FillButton.vue';
+import SwipeRow from '../components/SwipeRow.vue';
 import HoldButton from '../components/HoldButton.vue';
 import ToggleSwitch from '../components/ToggleSwitch.vue';
 
@@ -264,7 +266,7 @@ async function saveQuickAction() {
 
 async function deleteQuickAction(action: QuickAction) {
   if (isBuiltInCustomQuickAction(action)) {
-    showToast('info', 'Built-in Custom action cannot be deleted.');
+    showToast('warning', 'Built-in Custom action cannot be deleted.');
     return;
   }
 
@@ -310,10 +312,11 @@ watch(defaultDrinkTypeId, (id) => {
 </script>
 
 <template>
-  <SettingsCard title="Quick actions" description="Shortcuts for the Today screen and NFC tags.">
+  <SettingsCard title="Quick actions" description="Shortcuts for the Today screen and NFC tags." split>
     <template #actions>
       <button class="tap rounded-lg border border-slate-300 px-3 py-2 text-sm font-bold dark:border-slate-700" type="button" :disabled="isSaving" @click="openNewQuickActionForm">New action</button>
     </template>
+    <div>
     <h3 class="mb-3 text-sm font-black uppercase tracking-[0.18em] text-slate-400 dark:text-slate-500">{{ quickActionForm.id ? 'Edit action' : 'Create new action' }}</h3>
     <form class="space-y-3" @submit.prevent="saveQuickAction">
       <label class="block">
@@ -393,13 +396,15 @@ watch(defaultDrinkTypeId, (id) => {
         <button class="tap rounded-lg border border-slate-300 px-4 py-3 font-bold dark:border-slate-700" type="button" :disabled="isSaving" @click="resetQuickActionForm">Cancel</button>
       </div>
     </form>
-    <div class="mt-4 space-y-2">
+    </div>
+    <div class="space-y-2">
       <h3 class="text-sm font-black uppercase tracking-[0.18em] text-slate-400 dark:text-slate-500">Existing actions</h3>
+      <p class="touch-only text-xs font-semibold text-slate-500 dark:text-slate-400">Swipe a row left to delete it.</p>
       <div v-if="quickActionsSorted.length === 0" class="rounded-lg bg-slate-50 px-3 py-4 text-sm font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400">
         No quick actions yet.
       </div>
-      <div v-for="action in quickActionsSorted" :key="action.id" class="rounded-xl bg-slate-50 px-3 py-3 dark:bg-slate-800">
-        <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+      <SwipeRow v-for="action in quickActionsSorted" :key="action.id" :remove="() => deleteQuickAction(action)" :disabled="isSaving" :locked="isBuiltInCustomQuickAction(action) ? 'Built-in' : undefined">
+        <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div class="flex min-w-0 gap-3 transition" :class="{ 'opacity-50 grayscale': !flagValue(action.is_enabled) }">
             <component :is="quickIcon(action)" class="tint mt-0.5 h-6 w-6 shrink-0" :style="{ '--tint': action.color }" aria-hidden="true" />
             <div class="min-w-0">
@@ -413,14 +418,14 @@ watch(defaultDrinkTypeId, (id) => {
           </div>
           <div class="flex shrink-0 items-center justify-end gap-2">
             <ToggleSwitch :on="flagValue(action.is_enabled)" :label="`${action.label} enabled`" :disabled="isSaving" @toggle="toggleQuickAction(action)" />
-            <button class="tap inline-flex min-w-[84px] items-center justify-center rounded-lg border border-slate-300 px-3 py-2 text-sm font-bold dark:border-slate-700" type="button" :disabled="isSaving" @click="editQuickAction(action)">Edit</button>
-            <HoldButton v-if="!isBuiltInCustomQuickAction(action)" class="tap inline-flex min-w-[84px] items-center justify-center gap-2 rounded-lg border border-rose-300 px-3 py-2 text-sm font-bold text-rose-700 dark:border-rose-800 dark:text-rose-300" :disabled="isSaving" @confirm="deleteQuickAction(action)" :label="`Delete ${action.label}`"><Trash2 class="h-4 w-4" /> Delete</HoldButton>
+            <FillButton :label="`Edit ${action.label}`" tip="Edit" :disabled="isSaving" @click="editQuickAction(action)"><Pencil class="h-5 w-5" aria-hidden="true" /></FillButton>
+            <HoldButton icon class="mouse-only" :label="`Delete ${action.label}`" :disabled="isSaving || isBuiltInCustomQuickAction(action)" :tip="isBuiltInCustomQuickAction(action) ? 'Built-in, cannot be deleted' : undefined" @confirm="deleteQuickAction(action)"><Trash2 class="h-5 w-5" aria-hidden="true" /></HoldButton>
           </div>
         </div>
         <p v-if="linkedTags(action).length" class="mt-2 text-xs font-semibold" :class="flagValue(action.is_enabled) ? 'text-slate-500 dark:text-slate-400' : 'text-amber-700 dark:text-amber-300'">
           {{ flagValue(action.is_enabled) ? `Used by ${linkedTagsLabel(action)}.` : `${linkedTagsLabel(action)} cannot log while this is off.` }}
         </p>
-      </div>
+      </SwipeRow>
     </div>
   </SettingsCard>
 </template>

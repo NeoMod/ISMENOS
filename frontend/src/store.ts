@@ -3,7 +3,7 @@ import { api, type Account, type Container, type DrinkType, type IntakeEvent, ty
 import { hydrationFactorLabel, hydrationFactorValue, isoDate } from './format';
 import { errorMessage, flagValue, normalizedId } from './forms';
 
-export type ToastTone = 'success' | 'error' | 'info';
+export type ToastTone = 'success' | 'error' | 'warning';
 export type ToastItem = { id: number; tone: ToastTone; message: string };
 export const DEFAULT_HISTORY_RANGE_DAYS = 7;
 export const loading = ref(true);

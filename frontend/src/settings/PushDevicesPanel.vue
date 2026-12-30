@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Bell, Undo2 } from 'lucide-vue-next';
-import { pushAccountLabel, pushAccountNotice, pushAccountSubscriptionCount, pushConfig, pushConfigured, pushDeviceIsSubscribed, pushDeviceLabel, pushError, pushLoading, pushNotice, pushPermissionLabel, removeAllPushSubscriptions, subscribeToPush, unsubscribeFromPush } from '../push';
+import { pushAccountLabel, pushAccountNotice, pushAccountSubscriptionCount, pushConfig, pushConfigured, pushDeviceIsSubscribed, pushDeviceLabel, pushError, pushLoading, pushPermissionLabel, removeAllPushSubscriptions, subscribeToPush, unsubscribeFromPush } from '../push';
 import SettingsCard from './SettingsCard.vue';
 import HoldButton from '../components/HoldButton.vue';
 </script>
@@ -10,9 +10,6 @@ import HoldButton from '../components/HoldButton.vue';
     <div class="space-y-3">
       <div v-if="pushError" class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100" role="alert">
         {{ pushError }}
-      </div>
-      <div v-if="pushNotice" class="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-100" role="status">
-        {{ pushNotice }}
       </div>
       <div class="space-y-2 text-sm">
         <div class="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-3 dark:bg-slate-800">

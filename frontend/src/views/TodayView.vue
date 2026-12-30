@@ -116,14 +116,14 @@ async function undoLast() {
       </div>
     </div>
 
-    <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-calm dark:border-slate-800 dark:bg-slate-900">
+    <div class="flex flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-calm lg:p-5 dark:border-slate-800 dark:bg-slate-900">
       <div class="mb-3 flex items-center justify-between">
         <div>
           <h2 class="text-lg font-extrabold">Quick log</h2>
           <p class="text-sm font-medium text-slate-500 dark:text-slate-400">Fast taps for common drinks.</p>
         </div>
       </div>
-      <div class="grid grid-cols-2 gap-3">
+      <div class="grid flex-1 grid-cols-2 gap-3 lg:grid-cols-[repeat(auto-fit,minmax(9.5rem,1fr))]">
       <button
         v-for="action in activeQuickActions"
         :key="action.id"

@@ -6,6 +6,7 @@ import { loadNotificationSettings } from './notifications';
 import { loadPushState } from './push';
 import { customOpen, dismissToast, error, isDark, loadAll, loading, profile, systemDark, toasts } from './store';
 import CustomIntakeDialog from './components/CustomIntakeDialog.vue';
+import PhoneNav from './components/PhoneNav.vue';
 import ToastStack from './components/ToastStack.vue';
 import HistoryView from './views/HistoryView.vue';
 import SettingsView from './views/SettingsView.vue';
@@ -48,15 +49,17 @@ onBeforeUnmount(() => {
   <div class="text-ink dark:text-slate-50 lg:grid lg:min-h-dvh lg:grid-cols-[15rem_minmax(0,1fr)]">
     <ToastStack :toasts="toasts" @dismiss="dismissToast" />
 
-    <div class="fixed inset-x-0 bottom-0 z-10 border-t border-slate-200 bg-white/95 px-3 pb-[calc(env(safe-area-inset-bottom)+10px)] pt-2 backdrop-blur lg:sticky lg:inset-auto lg:top-0 lg:h-dvh lg:border-r lg:border-t-0 lg:px-4 lg:py-8 dark:border-slate-800 dark:bg-slate-950/95">
-      <p class="mb-6 hidden px-4 text-xl font-extrabold text-water lg:block">ISMENOS</p>
-      <nav class="relative mx-auto grid max-w-[720px] grid-cols-4 lg:grid-cols-1" aria-label="Main" :style="{ '--tab': tabIndex }">
+    <PhoneNav :tabs="TABS" :active="activeTab.id" />
+
+    <div class="hidden border-r border-slate-200 bg-white/95 px-4 py-8 lg:sticky lg:top-0 lg:block lg:h-dvh dark:border-slate-800 dark:bg-slate-950/95">
+      <p class="mb-6 px-4 text-xl font-extrabold text-water">ISMENOS</p>
+      <nav class="relative grid" aria-label="Main" :style="{ '--tab': tabIndex }">
         <span class="pill tab-pill rounded-xl" aria-hidden="true" />
         <button
           v-for="tab in TABS"
           :key="tab.id"
           type="button"
-          class="tap relative flex flex-col items-center justify-center gap-1 rounded-xl text-xs font-bold lg:flex-row lg:justify-start lg:gap-3 lg:px-4 lg:text-base"
+          class="tap relative flex items-center gap-3 rounded-xl px-4 text-base font-bold"
           :class="tab.id === activeTab.id ? 'text-white' : 'text-slate-500 dark:text-slate-400'"
           :aria-current="tab.id === activeTab.id ? 'page' : undefined"
           @click="goTo(tab.id)"
@@ -67,7 +70,7 @@ onBeforeUnmount(() => {
       </nav>
     </div>
 
-    <main class="mx-auto w-full max-w-[720px] px-4 pb-32 pt-4 sm:px-5 lg:max-w-[1200px] lg:px-10 lg:py-8">
+    <main class="mx-auto w-full max-w-[720px] px-4 pb-36 pt-4 sm:px-5 lg:max-w-[1680px] lg:px-10 lg:py-8">
       <header class="mb-5 flex items-center justify-between gap-3">
         <div>
           <p class="text-sm font-semibold text-water lg:hidden">ISMENOS</p>
@@ -77,13 +80,17 @@ onBeforeUnmount(() => {
         </div>
         <div class="flex items-center gap-2">
           <button
-            class="tap grid place-items-center rounded-lg border border-slate-200 bg-white text-slate-700 shadow-calm dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200"
+            class="tap grid place-items-center rounded-xl border shadow-calm"
+            :class="isDark ? 'border-indigo-400 bg-indigo-900 text-indigo-100' : 'border-amber-300 bg-amber-100 text-amber-500'"
             type="button"
-            :title="isDark ? 'Dark' : 'Light'"
+            :title="isDark ? 'Switch to light mode' : 'Switch to dark mode'"
+            :aria-label="isDark ? 'Switch to light mode' : 'Switch to dark mode'"
             @click="profile.theme = isDark ? 'light' : 'dark'"
           >
-            <Moon v-if="isDark" class="h-5 w-5" />
-            <Sun v-else class="h-5 w-5" />
+            <Transition name="theme" mode="out-in">
+              <Moon v-if="isDark" class="h-6 w-6 fill-current" aria-hidden="true" />
+              <Sun v-else class="h-6 w-6 fill-current" aria-hidden="true" />
+            </Transition>
           </button>
           <button
             class="tap grid place-items-center rounded-lg border border-slate-200 bg-white text-slate-700 shadow-calm dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200"

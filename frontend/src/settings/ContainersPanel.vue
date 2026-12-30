@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { ref } from 'vue';
-import { Save, Trash2 } from 'lucide-vue-next';
+import { Pencil, Save, Trash2 } from 'lucide-vue-next';
 import { api, toApiError, type Container } from '../api';
 import { focusField } from '../dom';
 import { clearFieldError, clearFieldErrors, errorDetail, flagValue, parseOptionalMl, setFieldError, textValue, type FieldErrors } from '../forms';
 import { containerIcon } from '../icons';
 import { containers, isPending, isSaving, runMutation } from '../store';
 import SettingsCard from './SettingsCard.vue';
+import FillButton from '../components/FillButton.vue';
+import SwipeRow from '../components/SwipeRow.vue';
 import HoldButton from '../components/HoldButton.vue';
 
 const containerErrors = ref<FieldErrors>({});
@@ -151,8 +153,7 @@ resetContainerForm();
 </script>
 
 <template>
-  <SettingsCard title="Containers" description="Glasses and bottles you drink from.">
-    <div class="mt-3 space-y-3">
+  <SettingsCard title="Containers" description="Glasses and bottles you drink from." split>
       <form class="space-y-3" @submit.prevent="saveContainer">
         <label class="block">
           <span class="mb-1 block text-sm font-semibold text-slate-600 dark:text-slate-300">Name</span>
@@ -176,7 +177,9 @@ resetContainerForm();
           <button class="tap rounded-lg border border-slate-300 px-4 py-3 font-bold dark:border-slate-700" type="button" :disabled="isSaving" @click="resetContainerForm">Cancel</button>
         </div>
       </form>
-      <div v-for="container in containers" :key="container.id" class="rounded-xl bg-slate-50 px-3 py-3 dark:bg-slate-800">
+      <div class="space-y-2">
+      <p class="touch-only text-xs font-semibold text-slate-500 dark:text-slate-400">Swipe a row left to delete it.</p>
+      <SwipeRow v-for="container in containers" :key="container.id" :remove="() => deleteContainer(container)" :disabled="isSaving">
         <div class="flex items-start justify-between gap-3">
           <div class="flex min-w-0 gap-3">
             <component :is="containerIcon(container.name, container.capacity_ml)" class="mt-0.5 h-6 w-6 shrink-0 text-water" aria-hidden="true" />
@@ -187,11 +190,11 @@ resetContainerForm();
             </div>
           </div>
           <div class="flex items-center gap-2">
-            <button class="tap rounded-lg border border-slate-300 px-3 py-2 text-sm font-bold dark:border-slate-700" type="button" :disabled="isSaving" @click="editContainer(container)">Edit</button>
-            <HoldButton class="tap flex items-center gap-2 rounded-lg border border-rose-300 px-3 py-2 text-sm font-bold text-rose-700 dark:border-rose-800 dark:text-rose-300" :disabled="isSaving" @confirm="deleteContainer(container)" :label="`Delete ${container.name}`"><Trash2 class="h-4 w-4" /> Delete</HoldButton>
+            <FillButton :label="`Edit ${container.name}`" tip="Edit" :disabled="isSaving" @click="editContainer(container)"><Pencil class="h-5 w-5" aria-hidden="true" /></FillButton>
+            <HoldButton icon class="mouse-only" :label="`Delete ${container.name}`" :disabled="isSaving" @confirm="deleteContainer(container)"><Trash2 class="h-5 w-5" aria-hidden="true" /></HoldButton>
           </div>
         </div>
-      </div>
+      </SwipeRow>
     </div>
   </SettingsCard>
 </template>

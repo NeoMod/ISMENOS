@@ -414,6 +414,8 @@ const SETTINGS_PAGES: Record<string, [group: string, tab?: string]> = {
 async function openSettingsSection(page: Page, name: string): Promise<Locator> {
   const [group, tab] = SETTINGS_PAGES[name];
   await page.getByRole('navigation', { name: 'Settings' }).getByRole('button', { name: group }).click();
+  // The menu lies over the page while the mouse is on it.
+  await page.mouse.move(1, 1);
   if (tab) {
     await page.getByRole('group', { name: group }).getByRole('button', { name: tab }).click();
   }
@@ -697,16 +699,28 @@ test('reminders can be added, tested, paused and explain why they cannot be deli
 
   await page.goto('/#/settings');
   const section = await openSettingsSection(page, 'Schedule');
-  await section.getByLabel('Until').fill('07:00');
+  const pickTime = async (label: string, hour: string, minute: string) => {
+    await section.getByRole('button', { name: new RegExp(`^${label} \\d`) }).click();
+    await section.getByRole('button', { name: `${label} hour ${hour}` }).click();
+    await section.getByRole('button', { name: `${label} minute ${minute}` }).click();
+  };
+  await pickTime('Until', '08', '00');
   await section.getByRole('button', { name: 'Add notification' }).click();
-  await expect(section.getByText('The end time must be after the start time.')).toBeVisible();
+  await expect(section.getByText('Choose two different times.')).toBeVisible();
   expect(calls).toEqual([]);
 
-  await section.getByLabel('Until').fill('20:30');
-  await section.getByLabel('At most every').selectOption('90');
+  await section.getByRole('button', { name: 'Until hour 02' }).click();
+  await expect(section.getByText(/This runs past midnight/)).toBeVisible();
+  await section.getByRole('button', { name: 'Until hour 20' }).click();
+  await section.getByRole('button', { name: 'Until minute 30' }).click();
+  await section.getByRole('button', { name: /^At most every/ }).click();
+  await section.getByRole('button', { name: '1.5 hours', exact: true }).click();
+  await section.getByRole('button', { name: /^Timezone/ }).click();
+  await section.getByLabel('Search timezones').fill('new york');
+  await section.getByRole('button', { name: 'America/New York' }).click();
   await section.getByRole('button', { name: 'Add notification' }).click();
-  await expect(section.getByText('At most every 1.5 hours, 08:00 to 20:30')).toBeVisible();
-  expect(calls[0]).toEqual(['POST', '/api/notification-rules', { type: 'behind_goal', target_id: null, send_time: '08:00', timezone: null, end_time: '20:30', interval_minutes: 90, enabled: true }]);
+  await expect(section.getByText('At most every 1.5 hours, 08:00 to 20:30 (America/New_York)')).toBeVisible();
+  expect(calls[0]).toEqual(['POST', '/api/notification-rules', { type: 'behind_goal', target_id: null, send_time: '08:00', timezone: 'America/New_York', end_time: '20:30', interval_minutes: 90, enabled: true }]);
 
   await expect(section.getByText(/No device is subscribed yet/)).toBeVisible();
   await section.getByRole('button', { name: 'Send test' }).click();
@@ -719,6 +733,86 @@ test('reminders can be added, tested, paused and explain why they cannot be deli
   await section.getByRole('switch').click();
   await section.getByRole('button', { name: 'Set up this device' }).click();
   await expect(page.getByRole('region', { name: 'Push devices' }).or(page.getByRole('region', { name: /device/i })).first()).toBeVisible();
+});
+
+test('quiet hours can be set past midnight and turned off', async ({ page }) => {
+  const sent: Record<string, unknown>[] = [];
+  await page.route('**/api/me', async (route) => {
+    if (route.request().method() !== 'PATCH') return route.fallback();
+    sent.push(route.request().postDataJSON());
+    return fulfillJson(route, apiOk({ profile: sent.at(-1) }));
+  });
+  await page.goto('/#/settings/notifications/schedule');
+  const card = page.getByRole('region', { name: 'Quiet hours' });
+  const quiet = card.getByRole('switch', { name: 'Quiet hours enabled' });
+  await quiet.click();
+  await expect(quiet).toBeChecked();
+  await card.getByRole('button', { name: /^Quiet from/ }).click();
+  await card.getByRole('button', { name: 'Quiet from hour 23' }).click();
+  await card.getByRole('button', { name: 'Save quiet hours' }).click();
+  await expect(page.getByRole('status').getByText('Quiet from 23:00 to 07:00.')).toBeVisible();
+  await quiet.click();
+  await expect(quiet).not.toBeChecked();
+  expect(sent).toEqual([{ quiet_start: '22:00', quiet_end: '07:00' }, { quiet_start: '23:00', quiet_end: '07:00' }, { quiet_start: null, quiet_end: null }]);
+});
+
+test('desktop settings menu opens over the page without moving it', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/#/settings/nfc');
+  const menu = page.getByRole('navigation', { name: 'Settings' });
+  const card = page.getByRole('region', { name: 'NFC tags' });
+  const before = await card.boundingBox();
+  expect((await menu.boundingBox())!.width).toBeLessThan(80);
+  await menu.hover();
+  await expect.poll(async () => (await menu.boundingBox())!.width).toBeGreaterThan(280);
+  expect(await card.boundingBox()).toEqual(before);
+  await page.mouse.move(1, 1);
+  await expect.poll(async () => (await menu.boundingBox())!.width).toBeLessThan(80);
+});
+
+test('phone rows delete with a long swipe only, and Custom stays', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const page = await context.newPage();
+  await mockPushEnvironment(page);
+  let actions = [
+    { id: 1, label: 'Sip', volume_ml: 100, drink_type_id: 1, container_id: null, icon: 'sip', color: '#1479f2', is_enabled: 1, sort_order: 10 },
+    { id: 4, label: 'Custom', volume_ml: null, drink_type_id: 1, container_id: null, icon: 'plus', color: '#334155', is_enabled: 1, sort_order: 40 },
+  ];
+  const deleted: string[] = [];
+  await mockApi(page, (method, path) => {
+    if (path === '/api/quick-actions' && method === 'GET') return apiOk({ items: actions });
+    if (method === 'DELETE') {
+      deleted.push(path);
+      actions = actions.filter((action) => !path.endsWith(`/${action.id}`));
+      return apiOk({ deleted: true });
+    }
+    return defaultApiResponse(method, path);
+  });
+  await page.goto('/#/settings/drinks/actions');
+  const card = page.getByRole('region', { name: 'Quick actions' });
+  const swipe = async (label: string, distance: number) => {
+    const row = card.getByText(label, { exact: true });
+    await row.scrollIntoViewIfNeeded();
+    await page.evaluate(() => window.scrollBy(0, 150));
+    const box = (await row.boundingBox())!;
+    const y = box.y + box.height / 2;
+    const touch = await context.newCDPSession(page);
+    const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', x: number) => touch.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+    await send('touchStart', 330);
+    for (let step = 1; step <= 8; step += 1) await send('touchMove', 330 - (distance * step) / 8);
+    await send('touchEnd', 0);
+  };
+
+  await swipe('Sip', 90);
+  await swipe('Custom', 280);
+  await page.waitForTimeout(400);
+  expect(deleted).toEqual([]);
+  await swipe('Sip', 280);
+  await expect(page.getByText('Quick action deleted.')).toBeVisible();
+  await expect(card.getByText('Sip', { exact: true })).toHaveCount(0);
+  await expect(card.getByText('Custom', { exact: true })).toBeVisible();
+  expect(deleted).toEqual(['/api/quick-actions/1']);
+  await context.close();
 });
 
 test('own password change checks the repeat and reports a wrong current password', async ({ page }) => {
@@ -1021,8 +1115,8 @@ test('quick action created in settings can be used on today screen', async ({ pa
   await quickActionsCard.getByLabel('Drink type').selectOption('2');
   await expect(quickActionsCard.getByText('0.80x hydration · 196 ml effective')).toBeVisible();
   const customRow = quickActionsCard.locator('div.rounded-xl', { hasText: 'Custom' }).first();
-  await expect(customRow.getByText('Built-in')).toBeVisible();
-  await expect(customRow.getByRole('button', { name: 'Delete' })).toHaveCount(0);
+  await expect(customRow.getByText('Built-in', { exact: true })).toBeVisible();
+  await expect(customRow.getByRole('button', { name: 'Delete' })).toBeDisabled();
 
   await page.getByRole('button', { name: 'Today' }).click();
   await page.getByRole('button', { name: /Espresso/i }).click();

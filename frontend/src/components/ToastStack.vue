@@ -1,52 +1,32 @@
 <script setup lang="ts">
-type ToastTone = 'success' | 'error' | 'info';
-type ToastItem = {
-  id: number;
-  tone: ToastTone;
-  message: string;
+import type { Component } from 'vue';
+import { CircleCheck, CircleX, TriangleAlert, X } from 'lucide-vue-next';
+import type { ToastItem, ToastTone } from '../store';
+
+defineProps<{ toasts: ToastItem[] }>();
+defineEmits<{ dismiss: [id: number] }>();
+
+const TONES: Record<ToastTone, { icon: Component; box: string; badge: string }> = {
+  success: { icon: CircleCheck, box: 'border-emerald-300 bg-emerald-50 text-emerald-950 dark:border-emerald-700 dark:bg-emerald-950 dark:text-emerald-50', badge: 'bg-emerald-600' },
+  error: { icon: CircleX, box: 'border-rose-300 bg-rose-50 text-rose-950 dark:border-rose-700 dark:bg-rose-950 dark:text-rose-50', badge: 'bg-rose-600' },
+  warning: { icon: TriangleAlert, box: 'border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-600 dark:bg-amber-950 dark:text-amber-50', badge: 'bg-amber-600' },
 };
-
-defineProps<{
-  toasts: ToastItem[];
-}>();
-
-defineEmits<{
-  dismiss: [id: number];
-}>();
-
-function toneClasses(tone: ToastTone): string {
-  if (tone === 'success') {
-    return 'border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-100';
-  }
-
-  if (tone === 'error') {
-    return 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100';
-  }
-
-  return 'border-sky-200 bg-sky-50 text-sky-900 dark:border-sky-900 dark:bg-sky-950 dark:text-sky-100';
-}
 </script>
 
 <template>
-  <div class="pointer-events-none fixed inset-x-0 top-4 z-30 px-4">
-    <div class="mx-auto flex w-full max-w-[480px] flex-col gap-2">
+  <div class="pointer-events-none fixed inset-x-0 top-[max(1rem,env(safe-area-inset-top))] z-30 px-4">
+    <TransitionGroup name="toast" tag="div" class="relative mx-auto flex w-full max-w-[440px] flex-col gap-2">
       <div
         v-for="toast in toasts"
         :key="toast.id"
-        :class="toneClasses(toast.tone)"
-        class="pointer-events-auto flex items-start justify-between gap-3 rounded-lg border px-4 py-3 text-sm font-medium shadow-calm"
-        role="alert"
-        aria-live="polite"
+        class="pointer-events-auto flex w-full items-center gap-3 rounded-2xl border p-3 text-sm font-semibold shadow-xl"
+        :class="TONES[toast.tone].box"
+        :role="toast.tone === 'success' ? 'status' : 'alert'"
       >
-        <p>{{ toast.message }}</p>
-        <button
-          class="rounded-md px-2 py-1 text-xs font-bold opacity-70 transition hover:opacity-100"
-          type="button"
-          @click="$emit('dismiss', toast.id)"
-        >
-          Dismiss
-        </button>
+        <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-white" :class="TONES[toast.tone].badge"><component :is="TONES[toast.tone].icon" class="h-6 w-6" aria-hidden="true" /></span>
+        <p class="min-w-0 flex-1">{{ toast.message }}</p>
+        <button class="grid h-10 w-10 shrink-0 place-items-center rounded-lg opacity-70 transition hover:opacity-100" type="button" aria-label="Dismiss" @click="$emit('dismiss', toast.id)"><X class="h-4 w-4" aria-hidden="true" /></button>
       </div>
-    </div>
+    </TransitionGroup>
   </div>
 </template>

@@ -77,21 +77,15 @@ textarea {
 }
 
 .tab-pill {
-  width: 25%;
-  transform: translateX(calc(var(--tab) * 100%));
+  width: 100%;
+  height: 25%;
+  transform: translateY(calc(var(--tab) * 100%));
 }
 
 @media (min-width: 1024px) {
-  .tab-pill {
-    width: 100%;
-    height: 25%;
-    transform: translateY(calc(var(--tab) * 100%));
-  }
-
   .today-grid {
     display: grid;
     grid-template: auto 1fr / minmax(0, 3fr) minmax(0, 2fr);
-    align-items: start;
   }
 
   .today-grid > :nth-child(3) {
@@ -117,6 +111,412 @@ textarea {
   to {
     opacity: 0.9;
     transform: scaleY(1);
+  }
+}
+
+/* Icon button that fills from the bottom like a glass, with its name in a bubble above. */
+.fill-btn {
+  --fill: #1479f2;
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 46px;
+  height: 46px;
+  border: 1px solid rgb(148 163 184 / 0.5);
+  border-radius: 14px;
+  color: var(--fill);
+  transition: color 200ms ease, border-color 200ms ease, transform 160ms ease;
+}
+
+.fill-btn-danger {
+  --fill: #e11d48;
+}
+
+.dark .fill-btn {
+  color: #93c5fd;
+}
+
+.dark .fill-btn-danger {
+  color: #fda4af;
+}
+
+.fill-btn:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+.fill-btn:disabled {
+  --fill: #64748b;
+  color: #94a3b8;
+  cursor: not-allowed;
+}
+
+.fill-clip {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 13px;
+}
+
+.fill {
+  position: absolute;
+  inset: 0;
+  background: var(--fill);
+  transform: scaleY(0);
+  transform-origin: bottom;
+  transition: transform 260ms cubic-bezier(0.3, 0.8, 0.4, 1);
+}
+
+.tip {
+  position: absolute;
+  bottom: calc(100% + 9px);
+  left: 50%;
+  z-index: 20;
+  padding: 5px 10px;
+  border-radius: 9px;
+  background: #0f172a;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, 6px) scale(0.9);
+  transition: opacity 180ms ease, transform 180ms ease;
+}
+
+.tip::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  margin-left: -5px;
+  border: 5px solid transparent;
+  border-top-color: #0f172a;
+}
+
+/* Delete sits at the row's end, so its bubble grows inwards. */
+.fill-btn-danger .tip {
+  left: auto;
+  right: -4px;
+  transform: translateY(6px) scale(0.9);
+  transform-origin: bottom right;
+}
+
+.fill-btn-danger .tip::after {
+  left: auto;
+  right: 21px;
+}
+
+.dark .tip {
+  background: #334155;
+}
+
+.dark .tip::after {
+  border-top-color: #334155;
+}
+
+/* Touch screens keep :hover after a tap, so only real pointers get it. */
+@media (hover: hover) {
+  .fill-btn:hover .tip {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+
+  .fill-btn-danger:hover .tip {
+    transform: none;
+  }
+
+  .fill-btn:not(.fill-btn-danger, :disabled):hover {
+    border-color: var(--fill);
+    color: #fff;
+  }
+
+  .fill-btn:not(.fill-btn-danger, :disabled):hover .fill {
+    transform: scaleY(1);
+  }
+
+  .fill-btn-danger:not(:disabled):hover {
+    border-color: var(--fill);
+    background: rgb(225 29 72 / 0.12);
+  }
+}
+
+.fill-btn:focus-visible .tip {
+  opacity: 1;
+  transform: translate(-50%, 0) scale(1);
+}
+
+.fill-btn-danger:focus-visible .tip {
+  transform: none;
+}
+
+.fill-btn[data-holding='true'] {
+  color: #fff;
+}
+
+.fill-btn[data-holding='true'] .fill {
+  transform: scaleY(1);
+  transition: transform var(--hold) linear;
+}
+
+/* Touch rows are deleted with a swipe. The button stays for screen readers, which cannot swipe a row. */
+@media (hover: none) and (pointer: coarse) {
+  .mouse-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .tip {
+    display: none;
+  }
+}
+
+@media not all and (hover: none) and (pointer: coarse) {
+  .touch-only {
+    display: none;
+  }
+}
+
+.chip {
+  min-height: 40px;
+  border-radius: 10px;
+  background: #f1f5f9;
+  color: #334155;
+  font-size: 14px;
+  font-weight: 700;
+  transition: background-color 160ms ease, color 160ms ease;
+}
+
+.dark .chip {
+  background: #1e293b;
+  color: #e2e8f0;
+}
+
+.chip[aria-pressed='true'],
+.dark .chip[aria-pressed='true'] {
+  background: #1479f2;
+  color: #fff;
+}
+
+.carousel-item {
+  transition: transform 420ms cubic-bezier(0.3, 1.2, 0.4, 1), background-color 240ms ease, color 240ms ease;
+}
+
+.carousel-tip {
+  --arrow: 50%;
+  position: relative;
+  margin-top: 10px;
+  padding: 9px 14px;
+  border-radius: 12px;
+  background: #e0f2fe;
+  color: #0c4a6e;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.carousel-tip::before {
+  content: '';
+  position: absolute;
+  bottom: 100%;
+  left: var(--arrow);
+  margin-left: -8px;
+  border: 8px solid transparent;
+  border-top: 0;
+  border-bottom-color: #e0f2fe;
+  transition: left 300ms ease;
+}
+
+.dark .carousel-tip {
+  background: #0c4a6e;
+  color: #e0f2fe;
+}
+
+.dark .carousel-tip::before {
+  border-bottom-color: #0c4a6e;
+}
+
+.theme-enter-active,
+.theme-leave-active {
+  transition: opacity 140ms ease, transform 200ms ease;
+}
+
+.theme-enter-from,
+.theme-leave-to {
+  opacity: 0;
+  transform: rotate(-70deg) scale(0.6);
+}
+
+.toast-enter-active,
+.toast-leave-active,
+.toast-move {
+  transition: opacity 260ms ease, transform 320ms cubic-bezier(0.3, 1.3, 0.5, 1);
+}
+
+.toast-enter-from,
+.toast-leave-to {
+  opacity: 0;
+  transform: translateY(-18px) scale(0.94);
+}
+
+.toast-leave-active {
+  position: absolute;
+}
+
+/* Phone tab bar: a floating bar whose notch follows the selected tab, with a water drop resting in it. */
+.phone-nav {
+  --bar: #fff;
+  --inset: 22px;
+  position: fixed;
+  inset-inline: 12px;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  z-index: 10;
+  height: 68px;
+  max-width: 480px;
+  margin-inline: auto;
+  padding-inline: var(--inset);
+  filter: drop-shadow(0 0 1px rgb(15 23 42 / 0.3)) drop-shadow(0 8px 18px rgb(15 23 42 / 0.2));
+}
+
+.dark .phone-nav {
+  --bar: #1e293b;
+  filter: drop-shadow(0 0 1px rgb(148 163 184 / 0.6)) drop-shadow(0 8px 18px rgb(0 0 0 / 0.6));
+}
+
+.phone-nav-bar {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 22px;
+}
+
+.phone-nav-lane {
+  position: absolute;
+  inset-block: 0;
+  inset-inline: var(--inset);
+}
+
+.phone-nav-slot {
+  position: absolute;
+  inset-block: 0;
+  width: 25%;
+  display: flex;
+  justify-content: center;
+  transform: translateX(calc(var(--tab) * 100%));
+  transition: transform 460ms cubic-bezier(0.5, 0, 0.2, 1);
+}
+
+.phone-nav-notch svg {
+  flex-shrink: 0;
+  fill: var(--bar);
+}
+
+/* The rest of the bar, on both sides of the notch. */
+.phone-nav-notch::before,
+.phone-nav-notch::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  width: 600px;
+  background: var(--bar);
+}
+
+.phone-nav-notch::before {
+  right: calc(50% + 40px);
+}
+
+.phone-nav-notch::after {
+  left: calc(50% + 40px);
+}
+
+.phone-nav-drop {
+  position: absolute;
+  top: -33px;
+  overflow: visible;
+  transform-origin: 50% 90%;
+  animation: drop-hop 520ms cubic-bezier(0.4, 0, 0.3, 1);
+}
+
+.phone-nav-drop path {
+  fill: #1479f2;
+  stroke: #1479f2;
+  stroke-width: 5;
+  stroke-linejoin: round;
+}
+
+@keyframes drop-hop {
+  0% {
+    transform: scale(1.12, 0.84);
+  }
+
+  45% {
+    transform: translateY(-20px) scale(0.92, 1.1);
+  }
+
+  78% {
+    transform: translateY(3px) scale(1.08, 0.92);
+  }
+}
+
+.phone-nav-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  padding-bottom: 9px;
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.dark .phone-nav-tab {
+  color: #cbd5e1;
+}
+
+.phone-nav-tab svg {
+  transition: transform 420ms cubic-bezier(0.3, 1.3, 0.5, 1), color 240ms ease;
+}
+
+.phone-nav-tab[aria-current] {
+  color: #1479f2;
+}
+
+.dark .phone-nav-tab[aria-current] {
+  color: #60a5fa;
+}
+
+.phone-nav-tab[aria-current] svg {
+  color: #fff;
+  transform: translateY(-19px);
+}
+
+/* Desktop settings menu: icons only until it is pointed at or reached by keyboard, then it opens over the page. */
+@media (min-width: 1024px) {
+  .settings-rail {
+    width: 4.5rem;
+    overflow: hidden;
+    transition: width 280ms cubic-bezier(0.3, 0.9, 0.4, 1), box-shadow 280ms ease;
+  }
+
+  .settings-rail .rail-text {
+    opacity: 0;
+    transition: opacity 160ms ease;
+  }
+
+  .settings-rail:hover,
+  .settings-rail:has(:focus-visible) {
+    width: 19.5rem;
+    box-shadow: 0 18px 40px rgb(15 23 42 / 0.2);
+  }
+
+  .settings-rail:hover .rail-text,
+  .settings-rail:has(:focus-visible) .rail-text {
+    opacity: 1;
   }
 }
 

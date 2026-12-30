@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { ref } from 'vue';
-import { Save, Trash2 } from 'lucide-vue-next';
+import { Pencil, Save, Trash2 } from 'lucide-vue-next';
 import { api, toApiError, type NotificationTarget } from '../api';
 import { clearFieldErrors, errorDetail, pregMatch, setFieldError, type FieldErrors } from '../forms';
 import { loadNotificationSettings, notificationTargets } from '../notifications';
 import { isPending, isSaving, runMutation } from '../store';
 import SettingsCard from './SettingsCard.vue';
+import FillButton from '../components/FillButton.vue';
+import SwipeRow from '../components/SwipeRow.vue';
 import HoldButton from '../components/HoldButton.vue';
 
 const notificationTargetErrors = ref<FieldErrors>({});
@@ -119,10 +121,11 @@ async function deleteNotificationTarget(target: NotificationTarget) {
 </script>
 
 <template>
-  <SettingsCard title="Apprise targets" description="Send notifications to other services.">
+  <SettingsCard title="Apprise targets" description="Send notifications to other services." split>
     <template #actions>
       <button class="tap rounded-lg border border-slate-300 px-3 py-2 text-sm font-bold dark:border-slate-700" type="button" :disabled="isSaving" @click="resetNotificationTargetForm">New target</button>
     </template>
+    <div>
     <p class="mb-3 text-sm font-medium text-slate-500 dark:text-slate-400">Apprise delivery requires <code>NOTIFICATIONS_ENABLED=true</code> on the server and a valid target URL.</p>
     <form class="space-y-3" @submit.prevent="saveNotificationTarget">
       <label class="block">
@@ -162,11 +165,13 @@ async function deleteNotificationTarget(target: NotificationTarget) {
         <button class="tap rounded-lg border border-slate-300 px-4 py-3 font-bold dark:border-slate-700" type="button" :disabled="isSaving" @click="resetNotificationTargetForm">Cancel</button>
       </div>
     </form>
-    <div class="mt-4 space-y-2">
+    </div>
+    <div class="space-y-2">
+      <p v-if="notificationTargets.length" class="touch-only text-xs font-semibold text-slate-500 dark:text-slate-400">Swipe a row left to delete it.</p>
       <div v-if="notificationTargets.length === 0" class="rounded-lg bg-slate-50 px-3 py-4 text-sm font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400">
         No Apprise targets yet.
       </div>
-      <div v-for="target in notificationTargets" :key="target.id" class="rounded-lg bg-slate-50 px-3 py-3 dark:bg-slate-800">
+      <SwipeRow v-for="target in notificationTargets" :key="target.id" :remove="() => deleteNotificationTarget(target)" :disabled="isSaving">
         <div class="flex items-start justify-between gap-3">
           <div class="min-w-0">
             <p class="font-bold">{{ target.label }}</p>
@@ -174,11 +179,11 @@ async function deleteNotificationTarget(target: NotificationTarget) {
             <p class="mt-1 text-xs font-semibold" :class="target.enabled ? 'text-water' : 'text-slate-500 dark:text-slate-400'">{{ target.enabled ? 'Enabled' : 'Disabled' }}</p>
           </div>
           <div class="flex items-center gap-2">
-            <button class="tap rounded-lg border border-slate-300 px-3 py-2 text-sm font-bold dark:border-slate-700" type="button" :disabled="isSaving" @click="editNotificationTarget(target)">Edit</button>
-            <HoldButton class="tap flex items-center gap-2 rounded-lg border border-rose-300 px-3 py-2 text-sm font-bold text-rose-700 dark:border-rose-800 dark:text-rose-300" :disabled="isSaving" @confirm="deleteNotificationTarget(target)" :label="`Delete ${target.label}`"><Trash2 class="h-4 w-4" /> Delete</HoldButton>
+            <FillButton :label="`Edit ${target.label}`" tip="Edit" :disabled="isSaving" @click="editNotificationTarget(target)"><Pencil class="h-5 w-5" aria-hidden="true" /></FillButton>
+            <HoldButton icon class="mouse-only" :label="`Delete ${target.label}`" :disabled="isSaving" @confirm="deleteNotificationTarget(target)"><Trash2 class="h-5 w-5" aria-hidden="true" /></HoldButton>
           </div>
         </div>
-      </div>
+      </SwipeRow>
     </div>
   </SettingsCard>
 </template>
