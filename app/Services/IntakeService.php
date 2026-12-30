@@ -86,11 +86,6 @@ class IntakeService
         return $this->eventWithRelations((int) $eventId);
     }
 
-    public function updateNote(int $userId, int $eventId, array $payload): array
-    {
-        throw new InvalidArgumentException('Intake events are immutable. Undo event and create new one instead.');
-    }
-
     public function undo(int $userId, int $eventId, string $source = 'undo', ?int $nfcTagId = null): array
     {
         $db = $this->database();
