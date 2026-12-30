@@ -20,6 +20,6 @@ class QuickActionsController extends CrudController
             throw new InvalidArgumentException('label is required.');
         }
 
-        return (new QuickActionService())->normalizePayload($this->userId(), $data);
+        return (new QuickActionService())->normalizePayload($this->userId(), $data, $create);
     }
 }
