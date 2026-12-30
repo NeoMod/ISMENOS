@@ -305,6 +305,7 @@ jobs:
 
             # tag = promote-only path. No rebuild. Pull existing sha image via LAN host, then push via LAN host.
             SOURCE_IMAGE="${PUSH_IMAGE}:sha-${SHORT_SHA}"
+            PUBLISHED_IMAGES="${SOURCE_IMAGE}"
             echo "Promoting existing image: ${SOURCE_IMAGE}"
             if ! docker pull "${SOURCE_IMAGE}"; then
               echo "Could not pull sha image via REGISTRY_PUSH_HOST. Check tag points to commit already built on main and registry credentials/host are correct."
@@ -333,6 +334,8 @@ jobs:
             PUSH_TAG="${PUSH_IMAGE}:${tag}"
             PUBLIC_TAG="${PUBLIC_IMAGE}:${tag}"
             docker tag "${SOURCE_IMAGE}" "${PUSH_TAG}"
+            echo "PUBLISHED_IMAGES=${PUBLISHED_IMAGES:-} ${PUSH_TAG}" >> "$GITHUB_ENV"
+            PUBLISHED_IMAGES="${PUBLISHED_IMAGES:-} ${PUSH_TAG}"
             docker push "${PUSH_TAG}"
             echo "Published via LAN endpoint: ${PUSH_TAG}"
             echo "Public pull name: ${PUBLIC_TAG}"
@@ -344,3 +347,8 @@ jobs:
         run: |
           docker rm -f ismenos-ci-db 2>/dev/null || true
           docker network rm ismenos-ci 2>/dev/null || true
+          # The Docker host outlives the job, so every image left here would stay forever.
+          # Not forced: an image used by a running container is kept.
+          for image in ${LOCAL_IMAGE:-} ${CI_IMAGE:-} ${PUBLISHED_IMAGES:-}; do
+            docker image rm "${image}" 2>/dev/null || true
+          done
