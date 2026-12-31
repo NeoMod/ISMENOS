@@ -1,6 +1,7 @@
 <?php
 
 use CodeIgniter\Test\CIUnitTestCase;
+use CodeIgniter\Test\DatabaseTestTrait;
 use CodeIgniter\Test\FeatureTestTrait;
 
 /**
@@ -8,7 +9,12 @@ use CodeIgniter\Test\FeatureTestTrait;
  */
 final class IntakeApiImmutabilityTest extends CIUnitTestCase
 {
+    use DatabaseTestTrait;
     use FeatureTestTrait;
+
+    protected $namespace = 'App';
+    protected $basePath = APPPATH . 'Database';
+    protected $seed = '';
 
     public function testPatchIntakeEndpointReturnsGone(): void
     {
