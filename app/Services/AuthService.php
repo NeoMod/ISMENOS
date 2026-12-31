@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\RememberTokenModel;
 use App\Models\UserModel;
 use App\Exceptions\NotFoundException;
 use CodeIgniter\Session\Session;
@@ -13,6 +14,8 @@ class AuthService
     public const SESSION_USER_ID = 'ismenos_auth_user_id';
     /** Fingerprint of the password in use at sign-in, so changing it signs out every other session. */
     public const SESSION_STAMP = 'ismenos_auth_stamp';
+    public const REMEMBER_COOKIE = 'ismenos_remember';
+    public const REMEMBER_DAYS = 30;
     public const MIN_PASSWORD_LENGTH = 12;
     private const DUMMY_HASH = '$2y$12$xRuEBKA3FNW98UkFeWK70e/AVkeXqKsEGSMukEkQ8kVF22xo4D.la';
 
@@ -21,6 +24,7 @@ class AuthService
     public function __construct(
         private readonly UserModel $users = new UserModel(),
         ?Session $session = null,
+        private readonly RememberTokenModel $rememberTokens = new RememberTokenModel(),
     ) {
         $this->session = $session ?? service('session');
     }
@@ -31,7 +35,7 @@ class AuthService
     {
         $userId = (int) $this->session->get(self::SESSION_USER_ID);
         if ($userId < 1) {
-            return null;
+            return $this->restoreRememberedUser();
         }
 
         $user = $this->users->where('is_enabled', 1)->find($userId);
@@ -49,7 +53,7 @@ class AuthService
         return $this->currentUser() !== null;
     }
 
-    public function attemptLogin(string $loginName, string $password): bool
+    public function attemptLogin(string $loginName, string $password, bool $remember = false): bool
     {
         $this->bootstrapAdminFromEnv();
 
@@ -78,7 +82,12 @@ class AuthService
             return false;
         }
 
+        // Drop this browser's earlier token, or it could later bring back a different person.
+        $this->forgetBrowser();
         $this->startSession($user);
+        if ($remember) {
+            $this->rememberBrowser($user);
+        }
 
         return true;
     }
@@ -98,6 +107,7 @@ class AuthService
 
     public function logout(): void
     {
+        $this->forgetBrowser();
         $this->session->remove([self::SESSION_USER_ID, self::SESSION_STAMP]);
         $this->session->destroy();
     }
@@ -171,7 +181,7 @@ class AuthService
     }
 
     /**
-     * Changes the signed-in user's own password and keeps only the current session.
+     * Changes the signed-in user's own password and keeps only this browser signed in.
      */
     public function changeOwnPassword(string $currentPassword, string $newPassword): void
     {
@@ -181,11 +191,20 @@ class AuthService
         }
 
         $this->setPassword((int) $user['id'], $newPassword);
-        $this->startSession($this->users->find((int) $user['id']));
+        $updated = $this->users->find((int) $user['id']);
+        $this->startSession($updated);
+
+        $tokenHash = $this->browserTokenHash();
+        if ($tokenHash !== null) {
+            $this->rememberTokens
+                ->where(['token_hash' => $tokenHash, 'user_id' => (int) $user['id'], 'auth_stamp' => self::stamp($user)])
+                ->set('auth_stamp', self::stamp($updated))
+                ->update();
+        }
     }
 
     /**
-     * Existing sessions stop working because their password fingerprint no longer matches.
+     * Existing sessions and remembered browsers stop working because their password fingerprint no longer matches.
      */
     public function setPassword(int $userId, string $password): void
     {
@@ -218,6 +237,72 @@ class AuthService
     {
         $this->session->regenerate();
         $this->session->set(self::sessionData($user));
+    }
+
+    /**
+     * Signs in from the "remember me" cookie once the session is gone. The token is not rotated,
+     * so requests the app sends in parallel can all use it.
+     */
+    private function restoreRememberedUser(): ?array
+    {
+        $tokenHash = $this->browserTokenHash();
+        if ($tokenHash === null) {
+            return null;
+        }
+
+        $token = $this->rememberTokens
+            ->where('token_hash', $tokenHash)
+            ->where('expires_at >', gmdate('Y-m-d H:i:s'))
+            ->first();
+        if ($token === null) {
+            return null;
+        }
+
+        $user = $this->users->where('is_enabled', 1)->find((int) $token['user_id']);
+        if ($user === null || ! hash_equals(self::stamp($user), (string) $token['auth_stamp'])) {
+            return null;
+        }
+
+        $this->startSession($user);
+
+        return $user;
+    }
+
+    /**
+     * @param array<string, mixed> $user
+     */
+    private function rememberBrowser(array $user): void
+    {
+        $this->rememberTokens->where('expires_at <=', gmdate('Y-m-d H:i:s'))->delete();
+
+        $token = bin2hex(random_bytes(32));
+        $lifetime = self::REMEMBER_DAYS * DAY;
+        $this->rememberTokens->insert([
+            'user_id'    => (int) $user['id'],
+            'token_hash' => hash('sha256', $token),
+            'auth_stamp' => self::stamp($user),
+            'expires_at' => gmdate('Y-m-d H:i:s', time() + $lifetime),
+        ]);
+        // Secure, HttpOnly and SameSite come from Config\Cookie.
+        service('response')->setCookie(self::REMEMBER_COOKIE, $token, $lifetime);
+    }
+
+    private function forgetBrowser(): void
+    {
+        $tokenHash = $this->browserTokenHash();
+        if ($tokenHash === null) {
+            return;
+        }
+
+        $this->rememberTokens->where('token_hash', $tokenHash)->delete();
+        service('response')->deleteCookie(self::REMEMBER_COOKIE);
+    }
+
+    private function browserTokenHash(): ?string
+    {
+        $token = service('request')->getCookie(self::REMEMBER_COOKIE);
+
+        return is_string($token) && $token !== '' ? hash('sha256', $token) : null;
     }
 
     private function configuredAdmin(): ?array

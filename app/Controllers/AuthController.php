@@ -17,6 +17,7 @@ class AuthController extends BaseController
             'adminConfigured' => $auth->adminConfigured(),
             'error' => session()->getFlashdata('auth_error'),
             'loginName' => (string) old('login_name'),
+            'remember' => old('remember') === '1',
         ]);
     }
 
@@ -26,8 +27,9 @@ class AuthController extends BaseController
         if ($auth->attemptLogin(
             (string) $this->request->getPost('login_name'),
             (string) $this->request->getPost('password'),
+            $this->request->getPost('remember') === '1',
         )) {
-            return redirect()->to('/app');
+            return redirect()->to('/app')->withCookies();
         }
 
         return redirect()
@@ -40,6 +42,6 @@ class AuthController extends BaseController
     {
         (new AuthService())->logout();
 
-        return redirect()->to('/login');
+        return redirect()->to('/login')->withCookies();
     }
 }

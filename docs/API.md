@@ -29,7 +29,7 @@ User objects contain only `id`, `login_name`, `display_name`, `is_admin`, and `i
 
 - `GET /api/me`: also returns `account` with `login_name` and `is_admin`
 - `PATCH /api/me`
-- `POST /api/me/password`: `current_password`, `new_password`; signs out the user's other sessions
+- `POST /api/me/password`: `current_password`, `new_password`; signs out the user's other sessions and remembered browsers
 - `GET /api/push/config`
 - `GET /api/notification-targets`
 - `POST /api/notification-targets`

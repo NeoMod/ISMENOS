@@ -261,6 +261,7 @@ Images are published to `ghcr.io/neomod/ismenos`:
 
 - use HTTPS at reverse proxy
 - keep session cookies secure
+- "Remember me" tokens last 30 days and are stored only as hashes; run the database migrations when upgrading, or logging in with it ticked fails
 - keep `APP_FORCE_GLOBAL_SECURE_REQUESTS=true` when HTTPS terminates at proxy
 - keep `APP_PROXY_IPS` limited to real proxy IPs/subnets
 - keep `.env` secret

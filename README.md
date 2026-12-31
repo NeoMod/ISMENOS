@@ -48,6 +48,7 @@ Missing required secrets stop startup early.
 The admin signs in first and adds everyone else in Settings > People. Each person has their own drinks, targets, NFC tags and notifications, and nobody, the admin included, can see another person's data in the app. Whoever runs the server can still read the database.
 
 - `/app` and `/api/*` require login
+- **Remember me** on the login page keeps that browser signed in for 30 days; logging out or changing the password elsewhere ends it
 - `/health` and `/s/{token}` stay public
 - `/health` stays cookie-free so internal container healthchecks can use it
 - first admin bootstraps from env only when database has no admin yet

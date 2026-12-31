@@ -12,6 +12,8 @@
         p { margin: 0 0 16px; color: #475569; }
         label { display: block; margin-bottom: 14px; font-weight: 600; }
         input { width: 100%; box-sizing: border-box; margin-top: 6px; min-height: 48px; border-radius: 10px; border: 1px solid #cbd5e1; padding: 0 14px; font: inherit; }
+        .remember { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+        .remember input { width: 20px; height: 20px; min-height: 0; margin: 0; accent-color: #2563eb; }
         button { width: 100%; min-height: 50px; border: 0; border-radius: 10px; background: #0f172a; color: white; font: inherit; font-weight: 700; }
         .error { margin-bottom: 16px; padding: 12px 14px; border-radius: 10px; background: #fef2f2; color: #991b1b; font-weight: 600; }
         .hint { margin-top: 16px; padding: 12px 14px; border-radius: 10px; background: #fff7ed; color: #9a3412; font-size: 14px; }
@@ -47,6 +49,10 @@
         <label>
             Password
             <input type="password" name="password" autocomplete="current-password" required>
+        </label>
+        <label class="remember">
+            <input type="checkbox" name="remember" value="1"<?= ($remember ?? false) ? ' checked' : '' ?>>
+            Remember me for <?= \App\Services\AuthService::REMEMBER_DAYS ?> days
         </label>
         <button type="submit">Log in</button>
     </form>
